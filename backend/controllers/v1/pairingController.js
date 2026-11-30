@@ -1360,14 +1360,13 @@ const getMyPairing = async (req, res) => {
         let me =
             singerById.get(singerId);
 
-        // true = this singer didn't pick songs themselves - the
-        // admin put them on the Final List (walk-in / uploaded
-        // list), so the dashboard shows those songs, not the picker
-        let addedByAdmin = false;
+        // Singers with no song picks of their own in this event
+        // aren't in the map above - look them up directly. That is
+        // either someone the admin put on the Final List (walk-in /
+        // uploaded list) OR a brand-new singer who simply hasn't
+        // picked songs yet; addedByAdmin (below) tells them apart.
+        let hasNoOwnPicks = false;
 
-        // Singers added from the Final List (walk-ins, an uploaded
-        // list) have no registration of their own, so they aren't
-        // in the map above - look them up directly.
         if (!me) {
             const { data: found } = await supabase
                 .from("singers")
@@ -1378,9 +1377,15 @@ const getMyPairing = async (req, res) => {
             if (found) {
                 me = found;
                 singerById.set(found.id, found);
-                addedByAdmin = true;
+                hasNoOwnPicks = true;
             }
         }
+
+        // true = the admin gave this singer their songs (Final List),
+        // so the dashboard shows those songs, not the picker. Only
+        // once songs actually exist for them - a new singer with
+        // nothing yet must still get the song picker.
+        let addedByAdmin = false;
 
         const mySelections =
             selectionsBySinger.get(singerId) || [];
@@ -1411,6 +1416,8 @@ const getMyPairing = async (req, res) => {
                 }
             });
         }
+
+        addedByAdmin = hasNoOwnPicks && myApprovedSolos.length > 0;
 
         const myGender =
             String(me?.gender || "").trim().toLowerCase();
@@ -1472,6 +1479,8 @@ const getMyPairing = async (req, res) => {
 
         const approvedRows =
             (decidedRows || []).filter(row => row.status === "Approved");
+
+        if (hasNoOwnPicks && approvedRows.length > 0) addedByAdmin = true;
 
         if (
             mySelections.length === 0 &&
