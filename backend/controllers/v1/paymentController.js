@@ -7,6 +7,14 @@ const {
     isWalkIn,
     isMissingWaiverMigration
 } = require("../../utils/paymentRules");
+const {
+    applyWalletToPayment,
+    releaseWallet,
+    releaseWalletSafely,
+    getBalance,
+    getBalances,
+    isMissingWalletMigration
+} = require("../../services/walletService");
 
 // ==========================================================
 // BEATS INFINITY - PAYMENT CONTROLLER
@@ -311,11 +319,41 @@ const createPayment = async (req, res) => {
             payment
         );
 
+        // ------------------------------------------------------
+        // SINGER WALLET - money refunded from an earlier event
+        // goes toward this fee. Fully covered = nothing to pay,
+        // so it is confirmed straight away.
+        // ------------------------------------------------------
+
+        const walletUsed = await applyWalletToPayment(payment);
+        let finalPayment = { ...payment, wallet_amount: walletUsed };
+        let message = "Payment notification received. Awaiting admin confirmation.";
+
+        if (walletUsed > 0 && walletUsed >= Number(payment.amount || 0)) {
+
+            const { data: rpcResult, error: rpcError } = await supabase.rpc(
+                "confirm_payment_and_submit_songs",
+                { p_payment_id: payment.id }
+            );
+
+            if (rpcError || rpcResult?.success !== true) {
+                console.error("CREATE PAYMENT - WALLET AUTO-CONFIRM:", rpcError || rpcResult);
+            }
+            else {
+                const confirmed = await loadPaymentRow(payment.id);
+                if (confirmed) finalPayment = confirmed;
+                message = "Fully paid from your wallet - your songs have been submitted.";
+            }
+
+        }
+        else if (walletUsed > 0) {
+            message = `₹${walletUsed} from your wallet applied. Awaiting admin confirmation of the balance.`;
+        }
+
         return res.status(201).json({
             success: true,
-            message:
-                "Payment notification received. Awaiting admin confirmation.",
-            payment,
+            message,
+            payment: finalPayment,
             singer,
             songs
         });
@@ -1100,10 +1138,22 @@ const getMyPayment = async (req, res) => {
             );
         }
 
+        let walletBalance = 0;
+
+        try {
+            walletBalance = await getBalance(singerId);
+        }
+        catch (walletError) {
+            if (!isMissingWalletMigration(walletError)) {
+                console.error("GET MY PAYMENT - WALLET:", walletError);
+            }
+        }
+
         return res.status(200).json({
             success: true,
             payment: payment || null,
-            past_dues: pastDues
+            past_dues: pastDues,
+            wallet_balance: walletBalance
         });
     }
     catch (error) {
@@ -1319,8 +1369,59 @@ const getPayments = async (req, res) => {
             }
         }
 
+        // ------------------------------------------------------
+        // ATTENDANCE + REFUND DECISION (event roster) and each
+        // singer's wallet balance. Optional - the list still
+        // loads if this can't be read.
+        // ------------------------------------------------------
+
+        const rosterByKey = new Map();
+        let walletBalances = new Map();
+        let refundsByKey = new Map();
+
+        try {
+            if (resultEventIds.length > 0 && singerIds.length > 0) {
+
+                const [rosterResult, refundResult] = await Promise.all([
+                    supabase
+                        .from("event_singers")
+                        .select("*")
+                        .in("event_id", resultEventIds)
+                        .in("singer_id", singerIds),
+                    supabase
+                        .from("wallet_transactions")
+                        .select("singer_id,event_id,amount")
+                        .eq("kind", "Refund")
+                        .in("event_id", resultEventIds)
+                ]);
+
+                if (rosterResult.error) throw rosterResult.error;
+                if (refundResult.error) throw refundResult.error;
+
+                (rosterResult.data || []).forEach(row => {
+                    rosterByKey.set(`${row.event_id}|${row.singer_id}`, row);
+                });
+
+                (refundResult.data || []).forEach(row => {
+                    const key = `${row.event_id}|${row.singer_id}`;
+                    refundsByKey.set(key, (refundsByKey.get(key) || 0) + Number(row.amount || 0));
+                });
+
+                walletBalances = await getBalances(singerIds);
+            }
+        }
+        catch (rosterError) {
+            if (!isMissingWalletMigration(rosterError)) {
+                console.error("GET PAYMENTS - ATTENDANCE/WALLET:", rosterError);
+            }
+            refundsByKey = new Map();
+        }
+
         const enrichedPayments = rows.map(
             payment => {
+                const rosterKey = `${payment.event_id}|${payment.singer_id}`;
+                const roster = rosterByKey.get(rosterKey) || null;
+
                 const selectedIds =
                     normalizeSongIds(
                         payment.selected_song_ids
@@ -1345,7 +1446,19 @@ const getPayments = async (req, res) => {
                             ? songMap.get(payment.solo_song_id) || null
                             : null,
                     event_name:
-                        eventNameById.get(payment.event_id) || "—"
+                        eventNameById.get(payment.event_id) || "—",
+                    attendance:
+                        roster?.attendance || null,
+                    refund_amount:
+                        roster?.refund_amount ?? null,
+                    refund_reason:
+                        roster?.refund_reason || null,
+                    refund_decided_by:
+                        roster?.refund_decided_by || null,
+                    refunded_for_event:
+                        refundsByKey.get(rosterKey) || 0,
+                    wallet_balance:
+                        walletBalances.get(payment.singer_id) || 0
                 };
             }
         );
@@ -1614,6 +1727,11 @@ const updatePaymentAmount = async (req, res) => {
             });
         }
 
+        // Wallet can't cover more than the new fee - give back the rest
+        if (Number(existing.wallet_amount || 0) > amount) {
+            await releaseWallet(existing, amount, "Fee reduced");
+        }
+
         const update = { amount, updated_at: new Date().toISOString() };
 
         if (existing.fee_waiver) {
@@ -1707,6 +1825,11 @@ const waivePaymentFee = async (req, res) => {
                 });
             }
             throw columnError;
+        }
+
+        // A free entry pays nothing - wallet money goes back
+        if (Number(existing.wallet_amount || 0) > 0) {
+            await releaseWallet(existing, 0, `Made free (${waiver})`);
         }
 
         const now = new Date().toISOString();
@@ -1827,6 +1950,9 @@ const rejectPayment = async (req, res) => {
                     "Only a pending payment can be rejected."
             });
         }
+
+        // Wallet money used toward it goes back to the singer
+        await releaseWalletSafely(payment, 0, "Payment rejected");
 
         return res.status(200).json({
             success: true,
@@ -1949,7 +2075,7 @@ const bulkUpdatePaymentStatus = async (req, res) => {
                     .update({ status: "Rejected", updated_at: new Date().toISOString() })
                     .eq("id", id)
                     .eq("status", "Pending")
-                    .select("id")
+                    .select("*")
                     .maybeSingle();
 
                 if (error) {
@@ -1961,6 +2087,9 @@ const bulkUpdatePaymentStatus = async (req, res) => {
                     results.push({ id, status: "error", message: "Only a pending payment can be rejected." });
                     continue;
                 }
+
+                // Wallet money used toward it goes back to the singer
+                await releaseWalletSafely(data, 0, "Payment rejected");
 
                 results.push({ id, status: "updated", message: "Marked Rejected." });
             }

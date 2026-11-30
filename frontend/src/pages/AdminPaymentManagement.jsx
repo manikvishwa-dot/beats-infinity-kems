@@ -10,6 +10,10 @@ import EventSelector from "../components/admin/EventSelector";
 import ExcelToolbar from "../components/admin/ExcelToolbar";
 import PastDuesAlert from "../components/admin/PastDuesAlert";
 import FreeEntryMenu from "../components/admin/FreeEntryMenu";
+import RefundDialog from "../components/admin/RefundDialog";
+import WalletsPanel from "../components/admin/WalletsPanel";
+import { setAttendance } from "../services/walletService";
+import { getSession } from "../services/adminService";
 import {
     getPayments,
     markPaymentAsPaid,
@@ -22,6 +26,7 @@ import { getEvents } from "../services/eventService";
 
 import "../styles/adminTheme.css";
 import "./AdminPaymentManagement.css";
+import "../components/admin/Wallet.css";
 
 const PAYMENT_COLUMNS = [
     { key: "id", header: "ID", width: 38 },
@@ -57,6 +62,15 @@ const FILTER_LABELS = {
 
 const isWalkIn = payment =>
     payment?.payment_type === "Walk-in";
+
+const ATTENDANCE_OPTIONS = ["Attended", "Dropped out", "No-show"];
+
+const isAbsent = attendance =>
+    attendance === "Dropped out" || attendance === "No-show";
+
+// Cash still to collect once the wallet part is taken off
+const cashDue = payment =>
+    Math.max(0, Number(payment.amount || 0) - Number(payment.wallet_amount || 0));
 
 // Which tile a payment belongs to: free entries get their own
 const getCategory = payment =>
@@ -151,6 +165,13 @@ const AdminPaymentManagement = () => {
     const [eventsReady, setEventsReady] =
         useState(false);
 
+    // Refund decisions + wallets are Super Admin only
+    const isSuperAdmin =
+        getSession()?.admin?.role === "super_admin";
+
+    const [refundFor, setRefundFor] =
+        useState(null);
+
     useEffect(() => {
 
         getEvents()
@@ -239,7 +260,7 @@ const AdminPaymentManagement = () => {
             return undefined;
         }
 
-        const timer = setTimeout(() => setNotice(""), 3500);
+        const timer = setTimeout(() => setNotice(""), notice.length > 80 ? 7000 : 3500);
 
         return () => clearTimeout(timer);
     }, [notice]);
@@ -325,10 +346,15 @@ const AdminPaymentManagement = () => {
         const name =
             payment.singer?.singer_name || "this singer";
 
+        const due = cashDue(payment);
+        const walletNote = Number(payment.wallet_amount || 0) > 0
+            ? ` (${formatRupees(payment.wallet_amount)} already covered by their wallet)`
+            : "";
+
         const confirmed = window.confirm(
             isWalkIn(payment)
-                ? `Confirm ${formatRupees(payment.amount)} cash received from ${name} (walk-in)?`
-                : `Confirm ${formatRupees(payment.amount)} received from ${name}? Their duet songs will then be submitted for pairing.`
+                ? `Confirm ${formatRupees(due)} cash received from ${name} (walk-in)${walletNote}?`
+                : `Confirm ${formatRupees(due)} received from ${name}${walletNote}? Their duet songs will then be submitted for pairing.`
         );
 
         if (!confirmed) {
@@ -511,6 +537,57 @@ const AdminPaymentManagement = () => {
         }
     };
 
+    // ------------------------------------------------------
+    // ATTENDANCE (any admin) - per singer per event
+    // ------------------------------------------------------
+
+    const handleAttendance = async (payment, value) => {
+        const name = payment.singer?.singer_name || "this singer";
+        const attendance = value || null;
+
+        setActionId(payment.id);
+        setError("");
+
+        try {
+            const result = await setAttendance(payment.event_id, payment.singer_id, attendance);
+
+            setPayments(current =>
+                current.map(row =>
+                    row.event_id === payment.event_id && row.singer_id === payment.singer_id
+                        ? {
+                            ...row,
+                            attendance,
+                            ...(isAbsent(attendance) ? {} : { refund_amount: null, refund_reason: null })
+                        }
+                        : row
+                )
+            );
+
+            const listed = Number(result.listed_songs || 0);
+
+            setNotice(
+                isAbsent(attendance)
+                    ? `${name}: ${attendance}.${isSuperAdmin ? " Decide the refund next." : " A Super Admin will decide the refund."}${listed > 0 ? ` Still on the Final List in ${listed} song${listed === 1 ? "" : "s"} - replace or remove them in Pairing Management.` : ""}`
+                    : `${name}: ${attendance || "attendance cleared"}`
+            );
+
+            loadPayments({ silent: true });
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to save attendance.");
+        }
+        finally {
+            setActionId(null);
+        }
+    };
+
+    const handleRefundSaved = result => {
+        const name = refundFor?.singer?.singer_name || "Singer";
+        setRefundFor(null);
+        setNotice(`${name}: ${result.message}`);
+        loadPayments({ silent: true });
+    };
+
     const excelRows = useMemo(
         () => visiblePayments.map(payment => ({
             id: payment.id,
@@ -584,6 +661,10 @@ const AdminPaymentManagement = () => {
                     setSelectedEventIds([eventId]);
                 }}
             />
+
+            {isSuperAdmin && (
+                <WalletsPanel refreshKey={payments} />
+            )}
 
             <div className="payment-controls-row">
                 <EventSelector
@@ -807,6 +888,14 @@ const AdminPaymentManagement = () => {
                                                 <span className="payment-amount-pencil" aria-hidden="true">✎</span>
                                             </button>
                                         )}
+                                        {Number(payment.wallet_amount || 0) > 0 && amountEdit?.id !== payment.id && (
+                                            <span
+                                                className="payment-amount-wallet"
+                                                title={`${formatRupees(payment.wallet_amount)} from wallet, ${formatRupees(cashDue(payment))} in cash`}
+                                            >
+                                                {formatRupees(payment.wallet_amount)} wallet
+                                            </span>
+                                        )}
                                     </div>
 
                                     <div className="payment-row-actions">
@@ -856,6 +945,57 @@ const AdminPaymentManagement = () => {
                                     </div>
                                 </div>
 
+                                {payment.status !== "Rejected" && payment.event_id && (
+                                    <div className="payment-row-attendance">
+                                        <span>Attendance</span>
+                                        <select
+                                            className={`payment-attendance-select${payment.attendance === "Attended" ? " attended" : isAbsent(payment.attendance) ? " absent" : ""}`}
+                                            value={payment.attendance || ""}
+                                            onChange={event => handleAttendance(payment, event.target.value)}
+                                            disabled={isActioning}
+                                            aria-label={`Attendance for ${singer.singer_name || "singer"}`}
+                                        >
+                                            <option value="">—</option>
+                                            {ATTENDANCE_OPTIONS.map(option => (
+                                                <option key={option} value={option}>{option}</option>
+                                            ))}
+                                        </select>
+
+                                        {isAbsent(payment.attendance) && (
+                                            payment.refund_amount === null || payment.refund_amount === undefined ? (
+                                                <span className="payment-refund-chip">Refund: decision pending</span>
+                                            ) : Number(payment.refund_amount) > 0 ? (
+                                                <span className="payment-refund-chip done" title={payment.refund_reason || ""}>
+                                                    {formatRupees(payment.refund_amount)} → wallet
+                                                </span>
+                                            ) : (
+                                                <span className="payment-refund-chip none" title={payment.refund_reason || ""}>
+                                                    No refund
+                                                </span>
+                                            )
+                                        )}
+
+                                        {isAbsent(payment.attendance) && isSuperAdmin && (
+                                            <button
+                                                type="button"
+                                                className="payment-refund-btn"
+                                                onClick={() => setRefundFor(payment)}
+                                                disabled={isActioning}
+                                            >
+                                                {payment.refund_amount === null || payment.refund_amount === undefined
+                                                    ? "Decide refund"
+                                                    : "Change refund"}
+                                            </button>
+                                        )}
+
+                                        {Number(payment.wallet_balance || 0) > 0 && (
+                                            <span className="payment-wallet-chip" title="Wallet balance - used automatically toward their next payment">
+                                                👛 Wallet {formatRupees(payment.wallet_balance)}
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+
                                 {isExpanded && (
                                     <div className="payment-row-songs">
                                         {payment.songs?.length > 0 && (
@@ -886,6 +1026,14 @@ const AdminPaymentManagement = () => {
                         );
                     })}
                 </section>
+            )}
+
+            {refundFor && (
+                <RefundDialog
+                    payment={refundFor}
+                    onClose={() => setRefundFor(null)}
+                    onSaved={handleRefundSaved}
+                />
             )}
 
             {notice && (

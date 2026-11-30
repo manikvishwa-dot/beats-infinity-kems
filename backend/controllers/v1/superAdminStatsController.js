@@ -1,4 +1,5 @@
 const { supabase } = require("../../config/supabase");
+const { getRefundsByEvent } = require("../../services/walletService");
 
 // ==========================================================
 // BEATS INFINITY - SUPER ADMIN STATS CONTROLLER
@@ -193,8 +194,14 @@ const getFinanceByEvent = async (req, res) => {
             );
         });
 
+        // Refunds to singer wallets (dropped out / no-show) come
+        // off the event's revenue - that money now belongs to the
+        // singer's next event.
+        const refundsByEvent = await getRefundsByEvent(eventIds);
+
         const result = recentEvents.map(event => {
-            const revenue = revenueByEvent.get(event.id) || 0;
+            const refunds = refundsByEvent.get(event.id) || 0;
+            const revenue = (revenueByEvent.get(event.id) || 0) - refunds;
             const expenses = expenseByEvent.get(event.id) || 0;
 
             return {
@@ -202,6 +209,7 @@ const getFinanceByEvent = async (req, res) => {
                 event_name: event.name,
                 event_date: event.event_date || event.created_at,
                 revenue,
+                refunds,
                 expenses,
                 balance: revenue - expenses
             };
@@ -376,6 +384,13 @@ const getEventAnalytics = async (req, res) => {
             });
         });
 
+        // Refunds to singer wallets come off the event's revenue
+        const refundsByEvent = await getRefundsByEvent(eventIds);
+        byEvent.forEach((bucket, eventId) => {
+            bucket.refunds = refundsByEvent.get(eventId) || 0;
+            bucket.revenue -= bucket.refunds;
+        });
+
         const result = recentEvents.map(event => {
 
             const b = byEvent.get(event.id);
@@ -399,6 +414,7 @@ const getEventAnalytics = async (req, res) => {
                 gender_breakdown: b.genderCount,
 
                 revenue: b.revenue,
+                refunds: b.refunds,
                 expenses: b.expenses,
                 balance,
                 profit_margin_pct: b.revenue > 0 ? Math.round((balance / b.revenue) * 1000) / 10 : 0,

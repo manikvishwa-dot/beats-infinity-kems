@@ -1,0 +1,349 @@
+/* ==========================================================
+   ATTENDANCE / REFUND / WALLET - Payment Management
+   ========================================================== */
+
+/* ---------- Refund dialog ---------- */
+
+.wallet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.65);
+}
+
+.wallet-dialog {
+    box-sizing: border-box;
+    width: min(440px, 100%);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 22px;
+    border-radius: 18px;
+    border: 1px solid var(--admin-border, rgba(255, 255, 255, 0.09));
+    background: #15151c;
+    box-shadow: var(--admin-shadow, 0 20px 45px rgba(0, 0, 0, 0.45));
+    color: #ffffff;
+    text-align: left;
+}
+
+.wallet-dialog h3 {
+    margin: 0 0 6px;
+    font-size: 18px;
+}
+
+.wallet-dialog-sub {
+    margin: 0 0 14px;
+    color: #a9a9b6;
+    font-size: 13.5px;
+    line-height: 1.55;
+}
+
+.wallet-dialog-sub strong { color: var(--admin-gold, #FFD54A); }
+
+.wallet-dialog-warn,
+.wallet-dialog-note {
+    margin: 0 0 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.wallet-dialog-warn {
+    background: rgba(255, 179, 107, 0.1);
+    border: 1px solid rgba(255, 179, 107, 0.3);
+    color: #ffcf9e;
+}
+
+.wallet-dialog-note {
+    background: rgba(255, 255, 255, 0.04);
+    color: #a9a9b6;
+}
+
+.wallet-choices {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.wallet-choices label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+}
+
+.wallet-choices label.is-picked {
+    border-color: rgba(57, 239, 121, 0.5);
+    background: rgba(57, 239, 121, 0.08);
+}
+
+.wallet-choices label:has(input:disabled) {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.wallet-choices input[type="radio"] {
+    accent-color: var(--admin-green-bright, #39EF79);
+}
+
+.wallet-choices label > span {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.wallet-choices strong { font-size: 14px; font-weight: 600; }
+
+.wallet-choices em {
+    color: #a9a9b6;
+    font-size: 13px;
+    font-style: normal;
+}
+
+.wallet-partial-input {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--admin-gold, #FFD54A);
+    font-weight: 700;
+}
+
+.wallet-partial-input input {
+    width: 72px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(0, 0, 0, 0.3);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+}
+
+.wallet-reason {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: #a9a9b6;
+}
+
+.wallet-reason textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.3);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    resize: vertical;
+}
+
+.wallet-dialog-error {
+    margin-bottom: 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(255, 107, 107, 0.1);
+    border: 1px solid rgba(255, 107, 107, 0.3);
+    color: #ffb3b3;
+    font-size: 13px;
+}
+
+.wallet-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* ---------- Payment row: attendance line ---------- */
+
+.payment-row-attendance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 0 16px 10px 68px;
+    font-size: 12.5px;
+    color: #8a8a8a;
+}
+
+.payment-attendance-select {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #15151c;
+    color: #dddddd;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.payment-attendance-select.attended { color: #39EF79; border-color: rgba(57, 239, 121, 0.35); }
+.payment-attendance-select.absent { color: #ffb36b; border-color: rgba(255, 153, 51, 0.4); }
+.payment-attendance-select:disabled { opacity: .55; cursor: not-allowed; }
+
+.payment-refund-chip,
+.payment-wallet-chip {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.payment-refund-chip {
+    color: #ffcf9e;
+    background: rgba(255, 153, 51, 0.12);
+    border: 1px solid rgba(255, 153, 51, 0.3);
+}
+
+.payment-refund-chip.done {
+    color: #FFD54A;
+    background: rgba(255, 213, 74, 0.1);
+    border-color: rgba(255, 213, 74, 0.3);
+}
+
+.payment-refund-chip.none {
+    color: #b8b8c4;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.payment-wallet-chip {
+    color: #5fc8ff;
+    background: rgba(95, 200, 255, 0.08);
+    border: 1px solid rgba(95, 200, 255, 0.3);
+}
+
+.payment-refund-btn {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 213, 74, 0.4);
+    background: rgba(255, 213, 74, 0.08);
+    color: var(--admin-gold, #FFD54A);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.payment-refund-btn:hover { background: rgba(255, 213, 74, 0.16); }
+
+.payment-amount-wallet {
+    display: block;
+    margin-top: 2px;
+    color: #5fc8ff;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* ---------- Wallets panel ---------- */
+
+.wallets-panel {
+    margin: 0 0 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.025);
+}
+
+.wallets-panel > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    cursor: pointer;
+    color: #dddddd;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.wallets-panel[open] > summary { color: var(--admin-gold, #FFD54A); }
+
+.wallets-panel-count {
+    margin-left: auto;
+    color: #8a8a8a;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.wallets-empty {
+    margin: 0;
+    padding: 0 16px 14px;
+    color: #8a8a8a;
+    font-size: 13px;
+}
+
+.wallets-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 8px 8px;
+}
+
+.wallets-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #ffffff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.wallets-row:hover { background: rgba(255, 255, 255, 0.04); }
+
+.wallets-name { font-size: 14px; }
+
+.wallets-name em {
+    margin-left: 8px;
+    color: #777777;
+    font-size: 12px;
+    font-style: normal;
+}
+
+.wallets-balance {
+    color: var(--admin-gold, #FFD54A);
+    font-variant-numeric: tabular-nums;
+}
+
+.wallets-balance.zero { color: #777777; }
+
+.wallets-history {
+    width: calc(100% - 20px);
+    margin: 0 10px 8px;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    color: #b8b8c4;
+}
+
+.wallets-history td {
+    padding: 5px 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    vertical-align: top;
+}
+
+.wallets-history td:first-child { white-space: nowrap; color: #8a8a8a; }
+.wallets-history td.plus { color: #39EF79; white-space: nowrap; font-weight: 700; }
+.wallets-history td.minus { color: #ff9b9b; white-space: nowrap; font-weight: 700; }
+
+@media (max-width: 700px) {
+    .payment-row-attendance { padding-left: 16px; }
+}

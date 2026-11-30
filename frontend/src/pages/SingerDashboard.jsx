@@ -16,6 +16,7 @@ import DobPrompt
 import BirthdayGreeting
     from "../components/dashboard/BirthdayGreeting/BirthdayGreeting";
 import { getMyPairing } from "../services/pairingService";
+import { getMyWallet } from "../services/walletService";
 
 
 function SingerDashboard() {
@@ -107,6 +108,29 @@ function SingerDashboard() {
     }, [singerId]);
 
     // ==========================================================
+    // WALLET - refund from an earlier event, used automatically
+    // toward the next event's fee
+    // ==========================================================
+
+    const [walletBalance, setWalletBalance] = useState(0);
+
+    useEffect(() => {
+        if (!singerId) return undefined;
+
+        let alive = true;
+
+        getMyWallet(singerId)
+            .then(result => {
+                if (alive) setWalletBalance(Number(result?.balance || 0));
+            })
+            .catch(() => {});
+
+        return () => {
+            alive = false;
+        };
+    }, [singerId]);
+
+    // ==========================================================
     // RENDER
     // ==========================================================
 
@@ -121,6 +145,12 @@ function SingerDashboard() {
             <BirthdayGreeting
                 singerId={singerId}
             />
+
+            {walletBalance > 0 && (
+                <p className="singer-dashboard-note singer-wallet-note">
+                    👛 Wallet balance: <strong>₹{walletBalance.toLocaleString("en-IN")}</strong> - applied automatically to your next event's fee.
+                </p>
+            )}
 
             <PairingStatus
                 singerId={singerId}

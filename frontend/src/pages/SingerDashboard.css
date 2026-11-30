@@ -63,3 +63,14 @@
     line-height: 1.5;
     text-align: center;
 }
+
+.singer-wallet-note {
+    margin: 0 auto 20px;
+    background: rgba(255, 213, 74, 0.08);
+    border-color: rgba(255, 213, 74, 0.3);
+    color: #f3e6b5;
+}
+
+.singer-wallet-note strong {
+    color: #FFD54A;
+}

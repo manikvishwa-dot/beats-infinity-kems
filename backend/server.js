@@ -35,6 +35,9 @@ const singerRoutes =
 const paymentRoutes =
     require("./routes/v1/paymentRoutes");
 
+const walletRoutes =
+    require("./routes/v1/walletRoutes");
+
 const adminAuthRoutes =
     require("./routes/v1/adminAuthRoutes");
 
@@ -257,6 +260,12 @@ app.use(
 app.use(
     "/api/v1/payments",
     paymentRoutes
+);
+
+// Attendance, refund decisions, singer wallet
+app.use(
+    "/api/v1/wallet",
+    walletRoutes
 );
 
 

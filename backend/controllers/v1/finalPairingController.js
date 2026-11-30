@@ -6,6 +6,7 @@ const {
     PAYMENT_AMOUNT,
     PAYMENT_TYPE_WALK_IN
 } = require("../../utils/paymentRules");
+const { applyWalletToPayment } = require("../../services/walletService");
 const {
     loadSingerSongMap,
     normalizeTitle,
@@ -519,7 +520,7 @@ const syncWalkInPayments = async (eventId, extraSingerIds = []) => {
             continue;
         }
 
-        const { error: insertError } = await supabase
+        const { data: created, error: insertError } = await supabase
             .from("payments")
             .insert({
                 singer_id: singerId,
@@ -529,7 +530,24 @@ const syncWalkInPayments = async (eventId, extraSingerIds = []) => {
                 selected_song_ids: duetsBySinger.get(singerId) || [],
                 solo_song_id: soloBySinger.get(singerId) || null,
                 event_id: eventId
-            });
+            })
+            .select()
+            .single();
+
+        // Wallet money (refund from an earlier event) goes toward
+        // the fee; fully covered = nothing to collect, so Paid.
+        if (!insertError && created) {
+            const walletUsed = await applyWalletToPayment(created);
+
+            if (walletUsed > 0 && walletUsed >= Number(created.amount || 0)) {
+                const now = new Date().toISOString();
+                await supabase
+                    .from("payments")
+                    .update({ status: "Paid", paid_at: now, updated_at: now })
+                    .eq("id", created.id)
+                    .eq("status", "Pending");
+            }
+        }
 
         if (insertError) {
 

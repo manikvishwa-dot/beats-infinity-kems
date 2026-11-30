@@ -116,6 +116,8 @@ const SingerPayment = () => {
     const [selection, setSelection] = useState(null);
     const [payment, setPayment] = useState(null);
     const [pastDues, setPastDues] = useState([]);
+    // Refunds from an earlier event go toward this fee
+    const [walletBalance, setWalletBalance] = useState(0);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState("");
@@ -156,6 +158,10 @@ const SingerPayment = () => {
                         Array.isArray(result.past_dues)
                             ? result.past_dues
                             : []
+                    );
+
+                    setWalletBalance(
+                        Number(result.wallet_balance || 0)
                     );
                 }
             }
@@ -313,7 +319,11 @@ const SingerPayment = () => {
                 result.payment || null
             );
 
-            setConfirmationDialogOpen(true);
+            // Fully paid from the wallet - confirmed straight away,
+            // the Paid card + redirect take over
+            if (result.payment?.status !== "Paid") {
+                setConfirmationDialogOpen(true);
+            }
         }
         catch (requestError) {
             console.error(
@@ -348,6 +358,15 @@ const SingerPayment = () => {
         logout();
         navigate("/login");
     };
+
+    // What is left to pay after the wallet. Before the payment
+    // exists this is a preview; afterwards it is what was applied.
+    const fee = payment ? Number(payment.amount ?? PAYMENT_AMOUNT) : PAYMENT_AMOUNT;
+    const walletPart = payment
+        ? Number(payment.wallet_amount || 0)
+        : Math.min(walletBalance, PAYMENT_AMOUNT);
+    const amountDue = Math.max(0, fee - walletPart);
+    const fullyCovered = walletPart > 0 && amountDue === 0;
 
     if (loading) {
         return (
@@ -463,16 +482,36 @@ const SingerPayment = () => {
                                 Amount Payable
                             </span>
                             <strong>
-                                ₹{PAYMENT_AMOUNT}
+                                ₹{amountDue}
                             </strong>
                             <small>
-                                One Time Registration Fee
+                                {walletPart > 0
+                                    ? `₹${fee} fee − ₹${walletPart} from your wallet`
+                                    : "One Time Registration Fee"}
                             </small>
                         </div>
                     </div>
 
                     <div className="payment-divider" />
 
+                    {fullyCovered ? (
+                    <div className="important-box">
+                        <div className="important-icon">
+                            👛
+                        </div>
+
+                        <div>
+                            <strong>
+                                Covered by your wallet
+                            </strong>
+
+                            <p>
+                                Your refund from an earlier event pays for this one - no payment needed. Just confirm your songs below.
+                            </p>
+                        </div>
+                    </div>
+                    ) : (
+                    <>
                     <div className="qr-section">
                         <h2>
                             Scan &amp; Pay
@@ -514,6 +553,8 @@ const SingerPayment = () => {
                             </p>
                         </div>
                     </div>
+                    </>
+                    )}
 
                     {error && (
                         <div className="payment-message payment-error">
@@ -575,13 +616,17 @@ const SingerPayment = () => {
                                         ? "RECORDING PAYMENT..."
                                         : payment?.status === "Pending"
                                             ? "PAYMENT NOTIFICATION RECEIVED"
-                                            : "I HAVE MADE THE PAYMENT"}
+                                            : fullyCovered
+                                                ? "CONFIRM MY SONGS"
+                                                : "I HAVE MADE THE PAYMENT"}
                                 </strong>
 
                                 <small>
                                     {payment?.status === "Pending"
                                         ? "Awaiting Admin verification"
-                                        : "Click after completing the payment"}
+                                        : fullyCovered
+                                            ? "Paid from your wallet"
+                                            : "Click after completing the payment"}
                                 </small>
                             </span>
                         </button>

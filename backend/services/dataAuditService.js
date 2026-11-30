@@ -82,14 +82,21 @@ const suggestionFor = category =>
 
 async function loadEventData(eventId) {
 
-    const [{ data: singers }, { data: songs }, { data: pairings }, { data: payments }] = await Promise.all([
+    const [{ data: singers }, { data: songs }, { data: pairings }, { data: payments }, { data: roster }] = await Promise.all([
         supabase.from("singers").select("*"),
         supabase.from("songs").select("*").eq("event_id", eventId),
         supabase.from("pairings").select("*").eq("event_id", eventId),
-        supabase.from("payments").select("*").eq("event_id", eventId)
+        supabase.from("payments").select("*").eq("event_id", eventId),
+        supabase.from("event_singers").select("*").eq("event_id", eventId)
     ]);
 
-    return { singers: singers || [], songs: songs || [], pairings: pairings || [], payments: payments || [] };
+    return {
+        singers: singers || [],
+        songs: songs || [],
+        pairings: pairings || [],
+        payments: payments || [],
+        roster: roster || []
+    };
 
 }
 
@@ -141,7 +148,7 @@ async function loadAllEvents() {
 // event never gets confused by another event's data.
 // ==========================================================
 
-function runChecks({ singers, songs, pairings: allPairings, payments }) {
+function runChecks({ singers, songs, pairings: allPairings, payments, roster = [] }) {
 
     const findings = [];
 
@@ -150,6 +157,14 @@ function runChecks({ singers, songs, pairings: allPairings, payments }) {
     // Those rows are no longer part of the event, so every check below
     // looks only at live pairings (Approved / Pending).
     const pairings = allPairings.filter(p => p.status !== "Rejected");
+
+    // Singers marked Dropped out / No-show (Payment Management) are
+    // not expected to be paired - their refund is a wallet matter.
+    const absentSingerIds = new Set(
+        roster
+            .filter(r => r.attendance === "Dropped out" || r.attendance === "No-show")
+            .map(r => r.singer_id)
+    );
 
     const singerById = new Map(singers.map(s => [s.id, s]));
     const songById = new Map(songs.map(s => [s.id, s]));
@@ -328,7 +343,7 @@ function runChecks({ singers, songs, pairings: allPairings, payments }) {
     });
 
     payments.filter(p => p.status === "Paid").forEach(p => {
-        if (!pairedSingerIds.has(p.singer_id)) {
+        if (!pairedSingerIds.has(p.singer_id) && !absentSingerIds.has(p.singer_id)) {
             add("high", "paid-not-paired",
                 `${singerById.get(p.singer_id)?.singer_name || p.singer_id} has paid but has no pairing yet.`,
                 { singer_id: p.singer_id, payment_id: p.id });
@@ -344,7 +359,7 @@ function runChecks({ singers, songs, pairings: allPairings, payments }) {
     const singersWithPaymentActivity = new Set(payments.map(p => p.singer_id));
 
     singersWithPaymentActivity.forEach(singerId => {
-        if (!pairedSingerIds.has(singerId)) {
+        if (!pairedSingerIds.has(singerId) && !absentSingerIds.has(singerId)) {
             const s = singerById.get(singerId);
             // already reported above under paid-not-paired if Paid;
             // this catches Pending/Rejected payment singers too.

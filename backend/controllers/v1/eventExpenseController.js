@@ -1,4 +1,5 @@
 const { supabase } = require("../../config/supabase");
+const { getRefundsByEvent } = require("../../services/walletService");
 
 // ==========================================================
 // BEATS INFINITY - EVENT EXPENSE / FINANCE CONTROLLER
@@ -260,7 +261,10 @@ const getFinanceSummary = async (req, res) => {
         const pendingCount = payments.filter(payment => payment.status === "Pending").length;
         const rejectedCount = payments.filter(payment => payment.status === "Rejected").length;
 
-        const revenue = paidPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+        // Refunds to singer wallets (dropped out / no-show) come
+        // off this event's revenue
+        const refunds = (await getRefundsByEvent([eventId])).get(eventId) || 0;
+        const revenue = paidPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0) - refunds;
         const expenseTotal = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
 
         return res.status(200).json({
@@ -269,6 +273,7 @@ const getFinanceSummary = async (req, res) => {
 
             summary: {
                 revenue,
+                refunds,
                 expense_total: expenseTotal,
                 balance: revenue - expenseTotal,
                 paid_count: payingPayments.length,
