@@ -10,12 +10,12 @@ const {
 // ==========================================================
 //
 //   PUT /api/v1/wallet/attendance   admin        mark attendance
-//   PUT /api/v1/wallet/refund       super admin  refund decision
-//   GET /api/v1/wallet              super admin  balances + history
+//   PUT /api/v1/wallet/refund       admin        refund decision
+//   GET /api/v1/wallet              admin        balances + history
 //   GET /api/v1/wallet/my           singer       own balance
 //
 // Attendance lives on the event roster (event_singers). For a
-// Dropped out / No-show singer the Super Admin decides how much
+// Dropped out / No-show singer an admin decides how much
 // of what they paid goes back into their wallet (0 = no refund).
 // The wallet is used automatically toward their next payment -
 // see services/walletService.js.
@@ -126,14 +126,14 @@ const setAttendance = async (req, res) => {
         const update = { attendance, attendance_updated_at: now };
 
         // Back to attending: a refund already given must be undone
-        // by the Super Admin first; a "no refund" decision is cleared.
+        // first; a "no refund" decision is cleared.
         if (row && !ABSENT.includes(attendance) && row.refund_amount !== null) {
 
             if (Number(row.refund_amount) > 0) {
                 return fail(
                     res,
                     400,
-                    `₹${row.refund_amount} was refunded to this singer's wallet for being absent. A Super Admin must change the refund to ₹0 first.`
+                    `₹${row.refund_amount} was refunded to this singer's wallet for being absent. Change the refund to ₹0 first.`
                 );
             }
 
@@ -176,7 +176,7 @@ const setAttendance = async (req, res) => {
 
 
 // ==========================================================
-// REFUND DECISION - SUPER ADMIN
+// REFUND DECISION - ADMIN
 //
 // PUT /api/v1/wallet/refund
 // Body: { event_id, singer_id, refund_amount, reason }
@@ -290,7 +290,7 @@ const setRefund = async (req, res) => {
 
 
 // ==========================================================
-// ALL WALLETS - SUPER ADMIN
+// ALL WALLETS - ADMIN
 //
 // GET /api/v1/wallet
 // Every singer with wallet history: balance + ledger rows.

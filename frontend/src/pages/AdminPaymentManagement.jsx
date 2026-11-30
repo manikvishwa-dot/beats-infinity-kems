@@ -13,7 +13,6 @@ import FreeEntryMenu from "../components/admin/FreeEntryMenu";
 import RefundDialog from "../components/admin/RefundDialog";
 import WalletsPanel from "../components/admin/WalletsPanel";
 import { setAttendance } from "../services/walletService";
-import { getSession } from "../services/adminService";
 import {
     getPayments,
     markPaymentAsPaid,
@@ -165,9 +164,6 @@ const AdminPaymentManagement = () => {
     const [eventsReady, setEventsReady] =
         useState(false);
 
-    // Refund decisions + wallets are Super Admin only
-    const isSuperAdmin =
-        getSession()?.admin?.role === "super_admin";
 
     const [refundFor, setRefundFor] =
         useState(null);
@@ -567,7 +563,7 @@ const AdminPaymentManagement = () => {
 
             setNotice(
                 isAbsent(attendance)
-                    ? `${name}: ${attendance}.${isSuperAdmin ? " Decide the refund next." : ""}${listed > 0 ? ` Still on the Final List in ${listed} song${listed === 1 ? "" : "s"} - replace or remove them in Pairing Management.` : ""}`
+                    ? `${name}: ${attendance}. Decide the refund next.${listed > 0 ? ` Still on the Final List in ${listed} song${listed === 1 ? "" : "s"} - replace or remove them in Pairing Management.` : ""}`
                     : `${name}: ${attendance || "attendance cleared"}`
             );
 
@@ -662,9 +658,7 @@ const AdminPaymentManagement = () => {
                 }}
             />
 
-            {isSuperAdmin && (
-                <WalletsPanel refreshKey={payments} />
-            )}
+            <WalletsPanel refreshKey={payments} />
 
             <div className="payment-controls-row">
                 <EventSelector
@@ -961,8 +955,7 @@ const AdminPaymentManagement = () => {
                                             ))}
                                         </select>
 
-                                        {/* Refund status - Super Admin only */}
-                                        {isAbsent(payment.attendance) && isSuperAdmin && (
+                                        {isAbsent(payment.attendance) && (
                                             payment.refund_amount === null || payment.refund_amount === undefined ? (
                                                 <span className="payment-refund-chip">Refund: decision pending</span>
                                             ) : Number(payment.refund_amount) > 0 ? (
@@ -976,7 +969,7 @@ const AdminPaymentManagement = () => {
                                             )
                                         )}
 
-                                        {isAbsent(payment.attendance) && isSuperAdmin && (
+                                        {isAbsent(payment.attendance) && (
                                             <button
                                                 type="button"
                                                 className="payment-refund-btn"

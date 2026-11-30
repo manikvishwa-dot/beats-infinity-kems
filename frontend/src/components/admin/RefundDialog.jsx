@@ -5,7 +5,7 @@ import { setRefund } from "../../services/walletService";
 import "./Wallet.css";
 
 // ==========================================================
-// REFUND DECISION (Super Admin)
+// REFUND DECISION (admins)
 //
 // For a singer marked Dropped out / No-show: how much of what
 // they paid for this event goes to their wallet - all of it,

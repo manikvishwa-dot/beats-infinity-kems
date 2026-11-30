@@ -5,7 +5,7 @@ import { getWallets } from "../../services/walletService";
 import "./Wallet.css";
 
 // ==========================================================
-// SINGER WALLETS (Super Admin)
+// SINGER WALLETS (admins)
 //
 // Every singer with a wallet: balance and full history
 // (refunds, money used toward a payment, money given back).

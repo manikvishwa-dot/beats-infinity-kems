@@ -5,12 +5,12 @@ const { supabase } = require("../config/supabase");
 // ==========================================================
 //
 // A singer who drops out of / doesn't turn up for an event can
-// be refunded (fully, partly, or not at all - Super Admin's
+// be refunded (fully, partly, or not at all - the admin's
 // call) into their wallet. The wallet is then used toward their
 // next event's fee automatically.
 //
 // wallet_transactions is a ledger - balance = sum(amount):
-//   Refund    +/-  Super Admin refund decision for an event
+//   Refund    +/-  admin refund decision for an event
 //   Applied   -    used toward a payment (payments.wallet_amount)
 //   Released  +    given back when that payment is rejected, made
 //                  free, or its fee reduced below what the wallet
