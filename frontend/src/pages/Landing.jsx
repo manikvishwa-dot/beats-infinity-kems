@@ -51,7 +51,7 @@ const showTime = (show) => {
 };
 
 
-// ---------- posters: "Beats Kondattam - September.png" ----------
+// ---------- posters: "Beats Kondattam - September.jpg" ----------
 
 const posterFiles = import.meta.glob(
     "../assets/events/*.{png,jpg,jpeg}",

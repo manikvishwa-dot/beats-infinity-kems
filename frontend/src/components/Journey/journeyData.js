@@ -1,4 +1,4 @@
-import beatsKondattam from "../../assets/events/Beats Kondattam - September.png";
+import beatsKondattam from "../../assets/events/Beats Kondattam - September.jpg";
 import immortalMelodies from "../../assets/events/Immortal melodies - August.jpeg";
 import euphonyVoyage from "../../assets/events/Euphony Voyage - July.jpeg";
 import singInfinity from "../../assets/events/Singinfinity - June.jpeg";
