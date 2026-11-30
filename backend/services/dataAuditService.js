@@ -141,15 +141,9 @@ async function loadAllEvents() {
 // event never gets confused by another event's data.
 // ==========================================================
 
-function runChecks({ singers, songs, pairings: allPairings, payments }) {
+function runChecks({ singers, songs, pairings, payments }) {
 
     const findings = [];
-
-    // Changing or removing a row in the Final List doesn't delete the old
-    // pairing - it is kept as status "Rejected" for the change history.
-    // Those rows are no longer part of the event, so every check below
-    // looks only at live pairings (Approved / Pending).
-    const pairings = allPairings.filter(p => p.status !== "Rejected");
 
     const singerById = new Map(singers.map(s => [s.id, s]));
     const songById = new Map(songs.map(s => [s.id, s]));
@@ -272,8 +266,7 @@ function runChecks({ singers, songs, pairings: allPairings, payments }) {
     pairings.forEach(p => {
 
         const title = norm(songById.get(p.song_id)?.title);
-        // Placeholder titles ("TBD", "To be finalized") aren't real songs yet.
-        if (!title || ["tbd", "to be finalized", "to be finalised"].includes(title)) return;
+        if (!title || title === "tbd") return;
 
         const maleName = singerById.get(p.male_singer_id)?.singer_name || p.male_singer_id;
         const femaleName = singerById.get(p.female_singer_id)?.singer_name || p.female_singer_id;
