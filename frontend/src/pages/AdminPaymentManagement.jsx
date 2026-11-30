@@ -567,7 +567,7 @@ const AdminPaymentManagement = () => {
 
             setNotice(
                 isAbsent(attendance)
-                    ? `${name}: ${attendance}.${isSuperAdmin ? " Decide the refund next." : " A Super Admin will decide the refund."}${listed > 0 ? ` Still on the Final List in ${listed} song${listed === 1 ? "" : "s"} - replace or remove them in Pairing Management.` : ""}`
+                    ? `${name}: ${attendance}.${isSuperAdmin ? " Decide the refund next." : ""}${listed > 0 ? ` Still on the Final List in ${listed} song${listed === 1 ? "" : "s"} - replace or remove them in Pairing Management.` : ""}`
                     : `${name}: ${attendance || "attendance cleared"}`
             );
 
@@ -961,7 +961,8 @@ const AdminPaymentManagement = () => {
                                             ))}
                                         </select>
 
-                                        {isAbsent(payment.attendance) && (
+                                        {/* Refund status - Super Admin only */}
+                                        {isAbsent(payment.attendance) && isSuperAdmin && (
                                             payment.refund_amount === null || payment.refund_amount === undefined ? (
                                                 <span className="payment-refund-chip">Refund: decision pending</span>
                                             ) : Number(payment.refund_amount) > 0 ? (
