@@ -466,6 +466,23 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
     const savedCount = rows.filter(row => row.ref).length;
     const doneCount = rows.filter(row => row.ref && row.completed).length;
 
+    // Per singer: songs sung / songs on the saved list. A duet
+    // counts for both singers. Most sung first, then by name.
+    const singerTally = (() => {
+        const tally = new Map();
+        rows.filter(row => row.ref).forEach(row => {
+            [row.male_singer_id, row.female_singer_id].filter(Boolean).forEach(id => {
+                const entry = tally.get(id) || { id, name: nameById.get(id) || "Unknown singer", done: 0, total: 0 };
+                entry.total += 1;
+                if (row.completed) entry.done += 1;
+                tally.set(id, entry);
+            });
+        });
+        return [...tally.values()].sort((a, b) =>
+            b.done - a.done || a.name.localeCompare(b.name)
+        );
+    })();
+
     const toggleCompleted = async (row, completed) => {
 
         if (!row.ref) return;
@@ -545,6 +562,27 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                         />
                         Show only songs still to sing
                     </label>
+                </div>
+            )}
+
+            {savedCount > 0 && singerTally.length > 0 && (
+                <div className="final-singer-summary">
+                    <div className="final-singer-summary-title">Songs completed per singer</div>
+                    <div className="final-singer-chips">
+                        {singerTally.map(entry => (
+                            <span
+                                key={entry.id}
+                                className={[
+                                    "final-singer-chip",
+                                    entry.done === entry.total ? "is-all-done" : entry.done > 0 ? "is-some-done" : ""
+                                ].join(" ").trim()}
+                                title={`${entry.name}: ${entry.done} of ${entry.total} song${entry.total === 1 ? "" : "s"} sung`}
+                            >
+                                {entry.name}
+                                <b>{entry.done}/{entry.total}</b>
+                            </span>
+                        ))}
+                    </div>
                 </div>
             )}
 
