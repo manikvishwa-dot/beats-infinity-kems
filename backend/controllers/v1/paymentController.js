@@ -1,5 +1,6 @@
 const { supabase } = require("../../config/supabase");
 const { getActiveEventId } = require("../../utils/activeEvent");
+const { findCatalogueConflicts } = require("./songPoolController");
 const {
     PAYMENT_AMOUNT,
     FEE_WAIVERS,
@@ -248,6 +249,30 @@ const createPayment = async (req, res) => {
                 success: false,
                 message:
                     "One or more selected songs could not be found in the database."
+            });
+        }
+
+        // ------------------------------------------------------
+        // NO-DUPLICATES RULE (events where it's on) - a song
+        // another singer already picked can't be typed in again;
+        // it can only be taken from Available Songs for Pairing.
+        // ------------------------------------------------------
+
+        const conflicts = await findCatalogueConflicts(
+            await getActiveEventId(),
+            singer_id,
+            songs
+        );
+
+        if (conflicts.length > 0) {
+            const first = conflicts[0];
+            return res.status(409).json({
+                success: false,
+                message:
+                    `A similar song already exists in the catalogue: "${first.matched_title}"` +
+                    `${first.matched_movie ? ` (${first.matched_movie})` : ""} was picked by another singer ` +
+                    `(your "${first.title}"). Please go back to My Songs and replace it.`,
+                conflicts
             });
         }
 

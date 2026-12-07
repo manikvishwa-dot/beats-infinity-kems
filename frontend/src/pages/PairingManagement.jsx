@@ -5,6 +5,7 @@ import EventSelector from "../components/admin/EventSelector";
 import ExcelToolbar from "../components/admin/ExcelToolbar";
 import FinalPairingList from "../components/admin/FinalPairingList";
 import SongCountTab from "../components/admin/SongCountTab";
+import SongPoolTab from "../components/admin/SongPoolTab";
 import PairingChangeLog from "../components/admin/PairingChangeLog";
 import {
     getPairingSuggestions,
@@ -225,6 +226,7 @@ function PairingManagement() {
     const tabs = [
         { id: "final", label: "Final List" },
         { id: "counts", label: "Song Count" },
+        { id: "pool", label: "Song Pairing" },
         { id: "review", label: "To Review", count: suggestions.potential_matches.length + pendingSoloCount },
         { id: "open", label: "Open Songs & Manual", count: openSongsMale.length },
         { id: "report", label: "Report & Excel" },
@@ -726,6 +728,14 @@ function PairingManagement() {
                         />
                     ) : (
                         <div className="pairing-empty">Select an event to see its final pairing list.</div>
+                    )
+                )}
+
+                {activeTab === "pool" && (
+                    primaryEventId ? (
+                        <SongPoolTab key={primaryEventId} eventId={primaryEventId} onChanged={loadData} />
+                    ) : (
+                        <div className="pairing-empty">Select an event to see Available Songs for Pairing.</div>
                     )
                 )}
 

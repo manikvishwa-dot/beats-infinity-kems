@@ -282,7 +282,11 @@ function SongPicker({
     // ADD
     // ------------------------------------------------------
 
-    const handleAdd = () => {
+    const [adding, setAdding] = useState(false);
+
+    const handleAdd = async () => {
+
+        if (adding) return;
 
         const cleanTitle = title.trim().replace(/\s+/g, " ");
         const cleanMovie = movie.trim().replace(/\s+/g, " ");
@@ -298,11 +302,20 @@ function SongPicker({
             return;
         }
 
-        const problem = onAdd({
-            title: cleanTitle,
-            movie: cleanMovie,
-            kind: effectiveKind
-        });
+        setAdding(true);
+
+        let problem;
+
+        try {
+            problem = await onAdd({
+                title: cleanTitle,
+                movie: cleanMovie,
+                kind: effectiveKind
+            });
+        }
+        finally {
+            setAdding(false);
+        }
 
         if (problem) {
             setError(problem);
@@ -509,9 +522,9 @@ function SongPicker({
                 type="button"
                 className="proceed-payment-btn song-picker-add"
                 onClick={handleAdd}
-                disabled={disabled || !title.trim()}
+                disabled={disabled || adding || !title.trim()}
             >
-                {effectiveKind === "solo" ? "Add as my solo" : "Add to my duet songs"}
+                {adding ? "Checking…" : effectiveKind === "solo" ? "Add as my solo" : "Add to my duet songs"}
             </button>
 
         </div>

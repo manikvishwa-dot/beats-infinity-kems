@@ -1,0 +1,36 @@
+/* ==========================================================
+   SONG PAIRING tab (SongPoolTab.jsx) - reuses the Song Count
+   head / tiles / tools and the pairing table styles
+   ========================================================== */
+
+.songpool {
+    text-align: left;
+}
+
+.songpool .pairing-section h2 {
+    font-size: 16px;
+}
+
+.songpool-movie {
+    display: block;
+    color: #8a8a8a;
+    font-size: 12px;
+}
+
+.songpool-pay {
+    color: #fab219;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.songpool-pay.paid {
+    color: #39ef79;
+}
+
+.songpool-actions {
+    white-space: nowrap;
+}
+
+.songpool .songcount-tools .songcount-search {
+    margin-left: auto;
+}

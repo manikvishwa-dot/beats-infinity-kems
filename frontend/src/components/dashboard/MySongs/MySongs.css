@@ -777,3 +777,79 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* ==========================================================
+   AVAILABLE SONGS FOR PAIRING
+   ========================================================== */
+
+.available-songs-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 10px 0 8px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.04);
+    color: #ffffff;
+    font-size: 14px;
+    font-family: inherit;
+}
+
+.available-songs-search:focus {
+    outline: none;
+    border-color: rgba(57,239,121,.5);
+}
+
+.available-songs-note {
+    margin: 0 0 8px;
+    color: #fab219;
+    font-size: 12.5px;
+}
+
+.available-songs-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.available-songs-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: rgba(255,255,255,.03);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 12px;
+    text-align: left;
+}
+
+.available-song-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.available-song-info strong {
+    color: #ffffff;
+    font-size: 14.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.available-song-info span {
+    color: #888888;
+    font-size: 12.5px;
+}
+
+.available-songs-list .song-row-action {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}

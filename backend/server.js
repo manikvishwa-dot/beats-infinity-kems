@@ -47,6 +47,9 @@ const adminDashboardRoutes =
 const pairingRoutes =
     require("./routes/v1/pairingRoutes");
 
+const songPoolRoutes =
+    require("./routes/v1/songPoolRoutes");
+
 const eventRoutes =
     require("./routes/v1/eventRoutes");
 
@@ -300,6 +303,16 @@ app.use(
 app.use(
     "/api/v1/pairings",
     pairingRoutes
+);
+
+
+// ----------------------------------------------------------
+// AVAILABLE SONGS FOR PAIRING (SINGER-FACING)
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/song-pool",
+    songPoolRoutes
 );
 
 

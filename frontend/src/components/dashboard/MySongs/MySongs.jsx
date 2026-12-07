@@ -20,6 +20,13 @@ import { API_V1_URL } from "../../../config/api";
 import { getActiveEvent } from "../../../services/eventService";
 
 import SongPicker from "./SongPicker";
+import AvailableSongs from "./AvailableSongs";
+import {
+    getAvailableSongs,
+    selectPoolSong,
+    releasePoolSong,
+    checkSongDuplicate
+} from "../../../services/songPoolService";
 
 import "./MySongs.css";
 
@@ -790,6 +797,10 @@ const objectKeys = [
                             item.kind === "solo" ? "solo" : "duet",
                         preferred:
                             item.kind !== "solo" && Boolean(item.preferred),
+                        fromPool:
+                            Boolean(item.fromPool),
+                        pairingId:
+                            item.pairingId || null,
                         songId:
                             String(item.songId),
                         databaseSongId:
@@ -845,9 +856,146 @@ const objectKeys = [
     // INITIAL LOAD
     // ==========================================================
 
+    // (runs below, once loadPool exists)
+
+
+    // ==========================================================
+    // AVAILABLE SONGS FOR PAIRING
+    //
+    // Up to pool.limit of the 6 duets can be taken from songs
+    // the opposite gender picked. Each is reserved on the server
+    // straight away (Pending, for the team to approve), so it is
+    // added to the list as already saved (databaseSongId = the
+    // singer's own copy of the song).
+    // ==========================================================
+
+    const [pool, setPool] = useState({
+        songs: [],
+        fromGender: null,
+        limit: 3,
+        used: 0,
+        rejected: [],
+        available: false
+    });
+
+    const [poolBusyId, setPoolBusyId] = useState(null);
+    const [poolMessage, setPoolMessage] = useState(null);
+
+    const poolItem = request => ({
+        requestId: `pool-${request.pairing_id}`,
+        kind: "duet",
+        fromPool: true,
+        pairingId: request.pairing_id,
+        poolStatus: request.status,
+        songId: String(request.requester_song_id),
+        databaseSongId: String(request.requester_song_id),
+        status: "Selected",
+        requestedAt: null,
+        notes: null,
+        song: {
+            id: String(request.requester_song_id),
+            title: request.title,
+            movie: request.movie,
+            album: request.movie,
+            artist: "",
+            provider: "Available Songs",
+            thumbnail: "",
+            isDuet: true
+        }
+    });
+
+    const loadPool = async ({ merge = false } = {}) => {
+
+        const singerId = getSingerId();
+
+        if (!singerId) return;
+
+        try {
+
+            const result = await getAvailableSongs(singerId);
+
+            const requests = result.my_requests || [];
+
+            setPool({
+                songs: result.songs || [],
+                fromGender: result.from_gender,
+                limit: result.limit || 3,
+                used: result.used || 0,
+                rejected: result.locked
+                    ? []
+                    : requests.filter(item => item.status === "Rejected").slice(0, 3),
+                available: !result.locked
+            });
+
+            // Songs taken earlier (e.g. before a page reload) belong
+            // on the list until the singer pays or removes them
+            if (merge && !result.locked) {
+
+                const active = requests.filter(item =>
+                    item.status === "Pending" || item.status === "Approved"
+                );
+
+                setSelectedSongs(current => {
+                    const have = new Set(current.map(item => String(item.databaseSongId || item.songId)));
+                    const extra = active
+                        .filter(item => !have.has(String(item.requester_song_id)))
+                        .map(poolItem);
+                    return extra.length ? [...current, ...extra] : current;
+                });
+
+            }
+
+        }
+        catch (error) {
+
+            // Not fatal - singers can still type all 6 songs
+            console.error("Available songs load failed:", error);
+            setPool(current => ({ ...current, available: false }));
+
+        }
+
+    };
+
+    const handlePoolSelect = async song => {
+
+        if (submissionComplete) return;
+
+        const singerId = getSingerId();
+
+        if (!singerId) {
+            setPoolMessage({ type: "error", text: "Please log in again." });
+            return;
+        }
+
+        setPoolBusyId(song.song_id);
+        setPoolMessage(null);
+
+        try {
+
+            const result = await selectPoolSong(singerId, song.song_id);
+
+            setSelectedSongs(current => [...current, poolItem(result.request)]);
+            setPoolMessage({ type: "success", text: result.message });
+
+        }
+        catch (error) {
+
+            setPoolMessage({ type: "error", text: error.message || "Unable to select this song." });
+
+        }
+        finally {
+
+            setPoolBusyId(null);
+            loadPool();
+
+        }
+
+    };
+
+
     useEffect(() => {
 
-        loadSubmittedSongs();
+        loadSubmittedSongs().then(() => loadPool({ merge: true }));
 
     }, []);
 
@@ -860,7 +1008,7 @@ const objectKeys = [
     // ==========================================================
 
     const addPickedSong =
-        ({ title, movie, kind }) => {
+        async ({ title, movie, kind }) => {
 
             if (submissionComplete) {
                 return "Your songs are already submitted.";
@@ -893,6 +1041,49 @@ const objectKeys = [
             else if (duetsSoFar >= MAX_SONGS) {
 
                 return `You've already added all ${MAX_SONGS} duet songs.`;
+
+            }
+
+            // No-duplicates rule (from the events where it's on):
+            // a song another singer already picked can't be typed in
+            const singerId = getSingerId();
+
+            if (singerId) {
+
+                try {
+
+                    let check = await checkSongDuplicate(singerId, title, movie);
+
+                    if (check.blocked) {
+                        return check.message || "A similar song already exists in the catalogue.";
+                    }
+
+                    if (check.needs_confirmation) {
+
+                        const other = `"${check.match.title}"${check.match.movie ? ` (${check.match.movie})` : ""}`;
+
+                        const different = window.confirm(
+                            `Another singer picked ${other}.\n\n` +
+                            `Is your song "${title}" (${movie}) a DIFFERENT song?\n\n` +
+                            "OK = Yes, it's a different song - add it\n" +
+                            "Cancel = No, it's the same song"
+                        );
+
+                        if (!different) {
+                            return `${other} is already picked by another singer - please choose a different song.`;
+                        }
+
+                        check = await checkSongDuplicate(singerId, title, movie, true);
+
+                    }
+
+                }
+                catch (error) {
+
+                    // The payment step checks again - don't block here
+                    console.error("Duplicate check failed:", error);
+
+                }
 
             }
 
@@ -1033,6 +1224,12 @@ const objectKeys = [
                             requestId
                     );
 
+
+                // Taken from Available Songs - give it back first
+                if (removedSong?.fromPool) {
+                    await releasePoolSong(getSingerId(), removedSong.pairingId);
+                    loadPool();
+                }
 
                 // ------------------------------------------------
                 // LOCAL REMOVE ONLY
@@ -1386,6 +1583,10 @@ const objectKeys = [
                             preferred:
                                 !isSolo(item.localItem) &&
                                 Boolean(item.localItem.preferred),
+                            fromPool:
+                                Boolean(item.localItem.fromPool),
+                            pairingId:
+                                item.localItem.pairingId || null,
                             songId:
                                 item.databaseSongId,
                             databaseSongId:
@@ -1555,7 +1756,11 @@ const objectKeys = [
             actionVariant: "danger",
             statusLabel: isSubmitted
                 ? isSolo(item) ? "Submitted (solo)" : "Submitted for pairing"
-                : "Added"
+                : item.fromPool
+                    ? item.poolStatus === "Approved"
+                        ? "From Available Songs · approved"
+                        : "From Available Songs · awaiting team approval"
+                    : "Added"
         });
 
     };
@@ -1584,8 +1789,8 @@ const objectKeys = [
 
                 <p className="song-search-hint">
                     {isMaleSinger
-                        ? `Add ${MAX_SONGS} duet songs. You can also add 1 solo song (optional).`
-                        : `Add ${MAX_SONGS} duet songs.`}
+                        ? `Add ${MAX_SONGS} duet songs - up to ${pool.limit} from Available Songs for Pairing, the rest typed in. You can also add 1 solo song (optional).`
+                        : `Add ${MAX_SONGS} duet songs - up to ${pool.limit} from Available Songs for Pairing, the rest typed in.`}
                     {" "}More choices help us find you the best duet partners.
                 </p>
 
@@ -1678,6 +1883,32 @@ const objectKeys = [
             {/* ==================================================
                 ADD A SONG
             ================================================== */}
+
+            {!submissionComplete && !loadingSelectedSongs && pool.available && (
+
+                <div className="song-search-section">
+
+                    {poolMessage && (
+                        <div className={`songs-status-banner ${poolMessage.type}`}>
+                            {poolMessage.text}
+                        </div>
+                    )}
+
+                    <AvailableSongs
+                        songs={pool.songs}
+                        fromGender={pool.fromGender}
+                        limit={pool.limit}
+                        used={pool.used}
+                        duetsFull={duetSongs.length >= MAX_SONGS}
+                        myTitles={new Set(selectedSongs.map(item => String(item.song?.title || "").trim().toLowerCase()))}
+                        busySongId={poolBusyId}
+                        rejected={pool.rejected}
+                        onSelect={handlePoolSelect}
+                    />
+
+                </div>
+
+            )}
 
             {!submissionComplete && !loadingSelectedSongs && (
 

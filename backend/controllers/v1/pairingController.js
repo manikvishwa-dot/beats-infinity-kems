@@ -790,11 +790,14 @@ const getSuggestions = async (req, res) => {
         );
 
 
+        // Approved, or Pending (a singer took it from Available
+        // Songs for Pairing and it's waiting for admin approval)
         existingPairings
 
             .filter(
                 pairing =>
-                    pairing.status === "Approved"
+                    pairing.status === "Approved" ||
+                    pairing.status === "Pending"
             )
 
             .forEach(

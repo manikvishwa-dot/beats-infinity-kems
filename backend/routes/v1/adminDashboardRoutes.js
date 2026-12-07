@@ -33,6 +33,10 @@ const {
 } = require("../../controllers/v1/superAdminStatsController");
 
 const { getDashboardOverview } = require("../../controllers/v1/adminInsightsController");
+const {
+    getPoolOverview,
+    decideRequest
+} = require("../../controllers/v1/songPoolController");
 
 const {
     requireAdmin,
@@ -284,5 +288,24 @@ console.log(
     "GET    /api/v1/admin/stats/event-analytics"
 );
 
+
+// ==========================================================
+// SONG PAIRING MANAGEMENT (Available Songs for Pairing)
+//
+// GET /api/v1/admin/song-pool?event_id=UUID
+// PUT /api/v1/admin/song-pool/:id   { action: approve | reject | cancel }
+// ==========================================================
+
+router.get(
+    "/song-pool",
+    requireAdmin,
+    getPoolOverview
+);
+
+router.put(
+    "/song-pool/:id",
+    requireAdmin,
+    decideRequest
+);
 
 module.exports = router;
