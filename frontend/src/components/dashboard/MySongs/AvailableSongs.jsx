@@ -6,7 +6,9 @@ import { useMemo, useState } from "react";
 // Duets picked by singers of the opposite gender. A singer can
 // take up to `limit` of them as part of their 6 duets - each
 // one is reserved at once and sent to the team for approval.
-// Names of the singers who picked them are never shown.
+// Names of the singers who picked them are never shown. Songs
+// someone has already taken stay on the list with a red
+// "Selected" label, so everyone can see what's gone.
 //
 // MySongs owns the data (loaded with the singer's songs); this
 // is the list, search and "Select This Song" button.
@@ -37,8 +39,15 @@ function AvailableSongs({
                 !term ||
                 normalize(song.title).includes(term) ||
                 normalize(song.movie).includes(term)
+            )
+            // Still available first, then the ones already selected
+            .sort((a, b) =>
+                Number(a.status === "selected") - Number(b.status === "selected") ||
+                a.title.localeCompare(b.title)
             );
     }, [songs, search, myTitles]);
+
+    const availableCount = songs.filter(song => song.status !== "selected").length;
 
     const limitReached = used >= limit;
     const fromLabel = fromGender === "male" ? "male" : "female";
@@ -73,6 +82,12 @@ function AvailableSongs({
                 </div>
             )}
 
+            {songs.length > 0 && (
+                <p className="available-songs-summary">
+                    {availableCount} available · {songs.length - availableCount} already selected
+                </p>
+            )}
+
             {songs.length === 0 ? (
 
                 <div className="no-songs-compact">
@@ -102,6 +117,21 @@ function AvailableSongs({
                         <ul className="available-songs-list">
                             {shown.map(song => {
                                 const busy = busySongId === song.song_id;
+
+                                if (song.status === "selected") {
+                                    return (
+                                        <li key={song.song_id} className="is-selected">
+                                            <div className="available-song-info">
+                                                <strong>{song.title}</strong>
+                                                {song.movie && <span>{song.movie}</span>}
+                                            </div>
+                                            <span className="available-song-taken" title="Another singer has already selected this song">
+                                                Selected
+                                            </span>
+                                        </li>
+                                    );
+                                }
+
                                 return (
                                     <li key={song.song_id}>
                                         <div className="available-song-info">

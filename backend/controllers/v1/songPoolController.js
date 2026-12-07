@@ -189,7 +189,10 @@ const loadEventState = async eventId => {
 // Match on the partner's copy of the song).
 // ----------------------------------------------------------
 
-const buildPool = ({ picksBySinger, pairings, songMap, singerMap }) => {
+// Every opposite-gender-eligible duet, available or not:
+// taken = already in a Pending/Approved pairing (shown to singers
+// as "Selected", never with names)
+const buildCatalogue = ({ picksBySinger, pairings, songMap, singerMap }) => {
 
     const active = pairings.filter(row => ACTIVE.includes(row.status));
 
@@ -223,10 +226,12 @@ const buildPool = ({ picksBySinger, pairings, songMap, singerMap }) => {
 
             const song = songMap.get(songId);
 
-            if (!song?.title || takenIds.has(songId)) return;
-            if (covered.has(`${ownerId}:${songKey(song.title)}`)) return;
+            if (!song?.title) return;
 
             pool.push({
+                taken:
+                    takenIds.has(songId) ||
+                    covered.has(`${ownerId}:${songKey(song.title)}`),
                 song_id: songId,
                 title: song.title,
                 movie: song.movie || "",
@@ -243,21 +248,33 @@ const buildPool = ({ picksBySinger, pairings, songMap, singerMap }) => {
 
 };
 
+const buildPool = state =>
+    buildCatalogue(state).filter(entry => !entry.taken);
+
 // One row per song (two owners of the same song show once - the
-// earliest pick is the one taken)
+// earliest pick is the one taken). A song counts as Selected only
+// when no copy of it is still available. status: available | selected
 const groupForDisplay = entries => {
 
     const byKey = new Map();
 
     [...entries]
-        .sort((a, b) => String(a.ownerSince).localeCompare(String(b.ownerSince)))
+        .sort((a, b) =>
+            Number(Boolean(a.taken)) - Number(Boolean(b.taken)) ||
+            String(a.ownerSince).localeCompare(String(b.ownerSince))
+        )
         .forEach(entry => {
             const key = `${songKey(entry.title)}|${songKey(entry.movie)}`;
             if (!byKey.has(key)) byKey.set(key, entry);
         });
 
     return [...byKey.values()]
-        .map(({ song_id, title, movie }) => ({ song_id, title, movie }))
+        .map(({ song_id, title, movie, taken }) => ({
+            song_id,
+            title,
+            movie,
+            status: taken ? "selected" : "available"
+        }))
         .sort((a, b) => a.title.localeCompare(b.title));
 
 };
@@ -330,7 +347,7 @@ const getAvailableSongs = async (req, res) => {
         const myPicks = state.picksBySinger.get(singer.id);
 
         const songs = groupForDisplay(
-            buildPool(state).filter(entry =>
+            buildCatalogue(state).filter(entry =>
                 entry.ownerGender === opposite(singer.gender) &&
                 entry.ownerId !== singer.id
             )
