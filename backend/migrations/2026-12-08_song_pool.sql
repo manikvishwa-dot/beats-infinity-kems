@@ -91,8 +91,9 @@ returns public.pairings
 language plpgsql
 as $fn$
 declare
-    v_row   public.pairings;
-    v_count int;
+    v_row      public.pairings;
+    v_existing public.pairings;
+    v_count    int;
 begin
 
     if p_male = p_female then
@@ -122,19 +123,54 @@ begin
         raise exception 'LIMIT_REACHED';
     end if;
 
-    insert into public.pairings (
-        song_id, male_singer_id, female_singer_id,
-        status, source, event_id,
-        source_song_id, requester_song_id,
-        requested_by, requested_at
-    )
-    values (
-        p_pair_song, p_male, p_female,
-        'Pending', 'singer', p_event,
-        p_source_song, p_requester_song,
-        p_requester, now()
-    )
-    returning * into v_row;
+    -- Same song + same two singers decided before (removed by the
+    -- singer, rejected or cancelled) -> reopen that row
+    select * into v_existing
+    from public.pairings
+    where song_id = p_pair_song
+      and male_singer_id = p_male
+      and female_singer_id = p_female
+    limit 1
+    for update;
+
+    if v_existing.id is not null then
+
+        if v_existing.status in ('Pending', 'Approved') then
+            raise exception 'SONG_TAKEN';
+        end if;
+
+        update public.pairings
+        set status            = 'Pending',
+            source            = 'singer',
+            event_id          = p_event,
+            source_song_id    = p_source_song,
+            requester_song_id = p_requester_song,
+            requested_by      = p_requester,
+            requested_at      = now(),
+            decided_by        = null,
+            decided_at        = null,
+            approved_by       = null,
+            updated_at        = now()
+        where id = v_existing.id
+        returning * into v_row;
+
+    else
+
+        insert into public.pairings (
+            song_id, male_singer_id, female_singer_id,
+            status, source, event_id,
+            source_song_id, requester_song_id,
+            requested_by, requested_at
+        )
+        values (
+            p_pair_song, p_male, p_female,
+            'Pending', 'singer', p_event,
+            p_source_song, p_requester_song,
+            p_requester, now()
+        )
+        returning * into v_row;
+
+    end if;
 
     return v_row;
 
