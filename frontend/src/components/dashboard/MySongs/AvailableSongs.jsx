@@ -8,7 +8,8 @@ import { useMemo, useState } from "react";
 // one is reserved at once and sent to the team for approval.
 // Names of the singers who picked them are never shown. Songs
 // someone has already taken stay on the list with a red
-// "Selected" label, so everyone can see what's gone.
+// "Already Selected by Different Singer" label, so everyone can see
+// what's gone.
 //
 // MySongs owns the data (loaded with the singer's songs); this
 // is the list, search and "Select This Song" button.
@@ -126,7 +127,7 @@ function AvailableSongs({
                                                 {song.movie && <span>{song.movie}</span>}
                                             </div>
                                             <span className="available-song-taken" title="Another singer has already selected this song">
-                                                Selected
+                                                Already Selected by Different Singer
                                             </span>
                                         </li>
                                     );

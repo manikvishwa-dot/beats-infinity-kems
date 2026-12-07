@@ -864,15 +864,15 @@
 }
 
 .available-song-taken {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    text-align: center;
     padding: 6px 12px;
     border-radius: 999px;
     background: rgba(239,68,68,.14);
     border: 1px solid rgba(239,68,68,.55);
     color: #ff6b6b;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
-    white-space: nowrap;
 }
 
 .available-songs-summary {
