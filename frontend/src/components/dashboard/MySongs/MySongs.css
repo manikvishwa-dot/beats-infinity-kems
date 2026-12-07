@@ -708,10 +708,17 @@
     background: rgba(255,200,61,.06);
 }
 
+.song-row-title:has(.song-row-star) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+}
+
 .song-row-star {
     flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -720,7 +727,7 @@
     border-radius: 50%;
     background: transparent;
     color: #9a9a9a;
-    font-size: 20px;
+    font-size: 17px;
     line-height: 1;
     cursor: pointer;
     transition: color .15s ease, background .15s ease, border-color .15s ease, transform .15s ease;
@@ -746,6 +753,10 @@
 }
 
 .song-row-star.is-static {
+    width: auto;
+    height: auto;
+    border: none;
+    background: transparent;
     cursor: default;
 }
 
@@ -759,4 +770,10 @@
 .song-preferred-hint b {
     color: #ffc83d;
     white-space: nowrap;
+}
+
+.song-row-title > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }

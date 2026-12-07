@@ -1500,7 +1500,6 @@ const objectKeys = [
 
             <div className={`song-row${item.preferred ? " is-preferred" : ""}`} key={item.requestId || item.id}>
 
-                {renderStar(item)}
 
                 {song.thumbnail ? (
                     <img src={song.thumbnail} alt={song.title} className="song-row-thumb" />
@@ -1509,7 +1508,10 @@ const objectKeys = [
                 )}
 
                 <div className="song-row-info">
-                    <div className="song-row-title">{song.title || "Unknown Song"}</div>
+                    <div className="song-row-title">
+                        <span>{song.title || "Unknown Song"}</span>
+                        {renderStar(item)}
+                    </div>
                     <div className="song-row-subtitle">
                         {song.movie
                             ? `Movie: ${song.movie}`
@@ -1605,8 +1607,8 @@ const objectKeys = [
 
                         {!submissionComplete && (
                             <p className="song-preferred-hint">
-                                ☆ Tap the star on up to {MAX_PREFERRED} songs you'd most like to sing
-                                - we'll try to pair you on those first.
+                                ☆ Click the Star option if you want to make it a preferred song.
+                                This is only applicable for {MAX_PREFERRED} songs of your choice.
                                 <b> {starredCount}/{MAX_PREFERRED} starred</b>
                             </p>
                         )}
