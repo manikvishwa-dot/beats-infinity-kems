@@ -35,7 +35,7 @@ const formatDate = value =>
         ? new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
         : "—";
 
-function SongPoolTab({ eventId, onChanged }) {
+function SongPoolTab({ eventId, onChanged, onAwaitingChange }) {
 
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -66,6 +66,13 @@ function SongPoolTab({ eventId, onChanged }) {
             alive = false;
         };
     }, [eventId]);
+
+    // Keep the tab's badge in step with what's shown here
+    const awaitingCount = data?.totals?.awaiting;
+
+    useEffect(() => {
+        if (awaitingCount !== undefined) onAwaitingChange?.(awaitingCount);
+    }, [awaitingCount, onAwaitingChange]);
 
     const decide = async (request, action) => {
 

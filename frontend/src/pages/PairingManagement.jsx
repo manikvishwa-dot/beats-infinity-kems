@@ -6,6 +6,7 @@ import ExcelToolbar from "../components/admin/ExcelToolbar";
 import FinalPairingList from "../components/admin/FinalPairingList";
 import SongCountTab from "../components/admin/SongCountTab";
 import SongPoolTab from "../components/admin/SongPoolTab";
+import { getSongPoolOverview } from "../services/songPoolService";
 import PairingChangeLog from "../components/admin/PairingChangeLog";
 import {
     getPairingSuggestions,
@@ -127,10 +128,27 @@ function PairingManagement() {
     // selected event. The Pairing Report below supports all of them.
     const primaryEventId = selectedEventIds[0] || null;
 
+    // Song Pairing tab badge: picks from Available Songs waiting
+    // for approval. Loaded on its own so a failure never blocks
+    // the rest of the page.
+    const [poolAwaiting, setPoolAwaiting] = useState(0);
+
+    const loadPoolAwaiting = useCallback(() => {
+        if (!eventsReady || !primaryEventId) {
+            setPoolAwaiting(0);
+            return;
+        }
+        getSongPoolOverview(primaryEventId)
+            .then(result => setPoolAwaiting(result?.totals?.awaiting || 0))
+            .catch(() => setPoolAwaiting(0));
+    }, [eventsReady, primaryEventId]);
+
     const loadData = useCallback(async () => {
         if (!eventsReady) {
             return;
         }
+
+        loadPoolAwaiting();
 
         try {
             setLoading(true);
@@ -160,7 +178,7 @@ function PairingManagement() {
         finally {
             setLoading(false);
         }
-    }, [selectedEventIds, primaryEventId, eventsReady]);
+    }, [selectedEventIds, primaryEventId, eventsReady, loadPoolAwaiting]);
 
     useEffect(() => {
         loadData();
@@ -226,7 +244,7 @@ function PairingManagement() {
     const tabs = [
         { id: "final", label: "Final List" },
         { id: "counts", label: "Song Count" },
-        { id: "pool", label: "Song Pairing" },
+        { id: "pool", label: "Song Pairing", count: poolAwaiting },
         { id: "review", label: "To Review", count: suggestions.potential_matches.length + pendingSoloCount },
         { id: "open", label: "Open Songs & Manual", count: openSongsMale.length },
         { id: "report", label: "Report & Excel" },
@@ -733,7 +751,12 @@ function PairingManagement() {
 
                 {activeTab === "pool" && (
                     primaryEventId ? (
-                        <SongPoolTab key={primaryEventId} eventId={primaryEventId} onChanged={loadData} />
+                        <SongPoolTab
+                            key={primaryEventId}
+                            eventId={primaryEventId}
+                            onChanged={loadData}
+                            onAwaitingChange={setPoolAwaiting}
+                        />
                     ) : (
                         <div className="pairing-empty">Select an event to see Available Songs for Pairing.</div>
                     )
