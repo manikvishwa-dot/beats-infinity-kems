@@ -996,7 +996,12 @@ const AdminPaymentManagement = () => {
                                             <ol>
                                                 {payment.songs.map(song => (
                                                     <li key={song.id}>
-                                                        <span>{song.title}</span>
+                                                        <span>
+                                                            {song.title}
+                                                            {(payment.preferred_song_ids || []).includes(song.id) && (
+                                                                <b className="payment-preferred-star" title="Singer's preferred song"> ★</b>
+                                                            )}
+                                                        </span>
                                                         {song.movie && (
                                                             <em>{song.movie}</em>
                                                         )}

@@ -155,29 +155,37 @@ const fetchAssignedSolos = async eventId => {
 // ==========================================================
 // SHARED: LATEST PAYMENT PER SINGER, WITH SINGER + SONG INFO
 //
-// selectionsBySinger: singerId -> [{ song_id, title }]  DUETS only
+// selectionsBySinger: singerId -> [{ song_id, title, preferred }]  DUETS only
 // solosBySinger:      singerId -> [{ song_id, title, movie,
 //                                    solo_status }]
 // ==========================================================
 
 const loadSingerSongMap = async (eventId = null) => {
 
-    let paymentsQuery = supabase
-        .from("payments")
-        .select("singer_id,selected_song_ids,solo_song_id,created_at")
-        // Walk-in payments only mirror songs already placed on the
-        // Final List - they aren't picks waiting to be paired.
-        .or("payment_type.is.null,payment_type.neq.Walk-in")
-        .order("created_at", { ascending: false });
+    const paymentsQuery = columns => {
+        const query = supabase
+            .from("payments")
+            .select(columns)
+            // Walk-in payments only mirror songs already placed on the
+            // Final List - they aren't picks waiting to be paired.
+            .or("payment_type.is.null,payment_type.neq.Walk-in")
+            .order("created_at", { ascending: false });
 
-    if (eventId) {
-        paymentsQuery = paymentsQuery.eq("event_id", eventId);
-    }
+        return eventId ? query.eq("event_id", eventId) : query;
+    };
 
-    const {
+    const PAYMENT_COLUMNS = "singer_id,selected_song_ids,solo_song_id,created_at";
+
+    // preferred_song_ids (★) comes from a migration - read without
+    // it until that has been run.
+    let {
         data: payments,
         error: paymentsError
-    } = await paymentsQuery;
+    } = await paymentsQuery(`${PAYMENT_COLUMNS},preferred_song_ids`);
+
+    if (paymentsError && /preferred_song_ids/i.test(paymentsError.message || "")) {
+        ({ data: payments, error: paymentsError } = await paymentsQuery(PAYMENT_COLUMNS));
+    }
 
     if (paymentsError) {
         throw paymentsError;
@@ -192,7 +200,12 @@ const loadSingerSongMap = async (eventId = null) => {
                 songIds: Array.isArray(payment.selected_song_ids)
                     ? payment.selected_song_ids
                     : [],
-                soloSongId: payment.solo_song_id || null
+                soloSongId: payment.solo_song_id || null,
+                preferredIds: new Set(
+                    Array.isArray(payment.preferred_song_ids)
+                        ? payment.preferred_song_ids.map(String)
+                        : []
+                )
             });
         }
     });
@@ -232,7 +245,7 @@ const loadSingerSongMap = async (eventId = null) => {
         solo_status: song.solo_status || null
     });
 
-    latestBySinger.forEach(({ songIds, soloSongId }, singerId) => {
+    latestBySinger.forEach(({ songIds, soloSongId, preferredIds }, singerId) => {
 
         const ids = [...new Set([...songIds, soloSongId].filter(Boolean))];
 
@@ -254,7 +267,9 @@ const loadSingerSongMap = async (eventId = null) => {
             else if (songIds.includes(songId)) {
                 duets.push({
                     song_id: songId,
-                    title: song?.title || null
+                    title: song?.title || null,
+                    // ★ one of the singer's top-priority picks
+                    preferred: preferredIds.has(String(songId))
                 });
             }
 
@@ -413,7 +428,7 @@ const getSuggestions = async (req, res) => {
 
 
                 selections.forEach(
-                    ({ song_id, title }) => {
+                    ({ song_id, title, preferred }) => {
 
                         if (!title) {
 
@@ -427,7 +442,7 @@ const getSuggestions = async (req, res) => {
 
 
                         const entry =
-                            { singerId, songId: song_id };
+                            { singerId, songId: song_id, preferred: Boolean(preferred) };
 
 
                         if (gender === "male") {
@@ -490,7 +505,9 @@ const getSuggestions = async (req, res) => {
                                 candidates.push({
                                     song_id: maleEntry.songId,
                                     male_singer_id: maleEntry.singerId,
-                                    female_singer_id: femaleEntry.singerId
+                                    female_singer_id: femaleEntry.singerId,
+                                    male_preferred: maleEntry.preferred,
+                                    female_preferred: femaleEntry.preferred
                                 });
 
                             }
@@ -601,6 +618,13 @@ const getSuggestions = async (req, res) => {
 
                         status:
                             "Potential Match",
+
+                        // ★ starred as a top-priority song
+                        male_preferred:
+                            Boolean(candidate.male_preferred),
+
+                        female_preferred:
+                            Boolean(candidate.female_preferred),
 
                         event_id:
                             songMap.get(candidate.song_id)?.event_id || null
@@ -828,7 +852,7 @@ const getSuggestions = async (req, res) => {
 
 
                 selections.forEach(
-                    ({ song_id, title }) => {
+                    ({ song_id, title, preferred }) => {
 
                         if (!title) {
 
@@ -854,6 +878,10 @@ const getSuggestions = async (req, res) => {
                         openSongs.push({
 
                             song_id,
+
+                            // ★ starred as a top-priority song
+                            preferred:
+                                Boolean(preferred),
 
                             song_title:
                                 title,

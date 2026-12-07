@@ -699,3 +699,64 @@
     color: #9a9a9a;
 
 }
+
+
+/* ★ Preferred songs (up to 2 duets) */
+
+.song-row.is-preferred {
+    border-color: rgba(255,200,61,.45);
+    background: rgba(255,200,61,.06);
+}
+
+.song-row-star {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 50%;
+    background: transparent;
+    color: #9a9a9a;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    transition: color .15s ease, background .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.song-row-star:hover {
+    color: #ffc83d;
+    border-color: rgba(255,200,61,.5);
+}
+
+.song-row-star:active {
+    transform: scale(.9);
+}
+
+.song-row-star.is-on {
+    color: #ffc83d;
+    border-color: rgba(255,200,61,.6);
+    background: rgba(255,200,61,.14);
+}
+
+.song-row-star.is-full {
+    opacity: .4;
+}
+
+.song-row-star.is-static {
+    cursor: default;
+}
+
+.song-preferred-hint {
+    margin: 0 0 8px;
+    color: #a8a8a8;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.song-preferred-hint b {
+    color: #ffc83d;
+    white-space: nowrap;
+}

@@ -34,6 +34,10 @@ const API_URL =
 const MAX_SONGS =
     6;
 
+// Singers may star up to 2 of their duets as top priority (★)
+const MAX_PREFERRED =
+    2;
+
 const isSolo = item => item?.kind === "solo";
 
 const songKey = (title, movie) =>
@@ -479,6 +483,41 @@ const objectKeys = [
 
 
                 // ------------------------------------------------
+                // The payment holds the optional solo and the ★
+                // preferred songs.
+                // ------------------------------------------------
+
+                let paidPayment = null;
+
+                try {
+
+                    const paymentResponse =
+                        await fetch(
+                            `${API_URL}/payments/my?singer_id=${encodeURIComponent(singerId)}`
+                        );
+
+                    const paymentData =
+                        await paymentResponse.json();
+
+                    if (paymentData?.payment?.status === "Paid") {
+                        paidPayment = paymentData.payment;
+                    }
+
+                }
+                catch (paymentError) {
+
+                    console.error("Unable to load payment:", paymentError);
+
+                }
+
+                const preferredIds = new Set(
+                    Array.isArray(paidPayment?.preferred_song_ids)
+                        ? paidPayment.preferred_song_ids.map(String)
+                        : []
+                );
+
+
+                // ------------------------------------------------
                 // Load actual song records.
                 // ------------------------------------------------
 
@@ -518,6 +557,9 @@ const objectKeys = [
 
                                         kind:
                                             "duet",
+
+                                        preferred:
+                                            preferredIds.has(String(request.song_id)),
 
                                         songId:
                                             String(
@@ -578,18 +620,8 @@ const objectKeys = [
 
                 try {
 
-                    const paymentResponse =
-                        await fetch(
-                            `${API_URL}/payments/my?singer_id=${encodeURIComponent(singerId)}`
-                        );
-
-                    const paymentData =
-                        await paymentResponse.json();
-
                     const soloSongId =
-                        paymentData?.payment?.status === "Paid"
-                            ? paymentData.payment.solo_song_id
-                            : null;
+                        paidPayment?.solo_song_id || null;
 
                     if (soloSongId) {
 
@@ -756,6 +788,8 @@ const objectKeys = [
                             `pending-${item.songId}`,
                         kind:
                             item.kind === "solo" ? "solo" : "duet",
+                        preferred:
+                            item.kind !== "solo" && Boolean(item.preferred),
                         songId:
                             String(item.songId),
                         databaseSongId:
@@ -891,6 +925,50 @@ const objectKeys = [
             setRequestedSongs(current => [...current, localId]);
 
             return null;
+
+        };
+
+
+    // ==========================================================
+    // ★ PREFERRED - up to MAX_PREFERRED duets, local until
+    // Proceed to Payment (saved with the payment).
+    // ==========================================================
+
+    const [preferredNotice, setPreferredNotice] =
+        useState("");
+
+    const togglePreferred =
+        requestId => {
+
+            if (submissionComplete) {
+                return;
+            }
+
+            const item = selectedSongs.find(entry => entry.requestId === requestId);
+
+            if (!item || isSolo(item)) {
+                return;
+            }
+
+            const starredCount =
+                selectedSongs.filter(entry => !isSolo(entry) && entry.preferred).length;
+
+            if (!item.preferred && starredCount >= MAX_PREFERRED) {
+                setPreferredNotice(
+                    `You can star up to ${MAX_PREFERRED} songs. Tap a ★ to remove it first.`
+                );
+                return;
+            }
+
+            setPreferredNotice("");
+
+            setSelectedSongs(current =>
+                current.map(entry =>
+                    entry.requestId === requestId
+                        ? { ...entry, preferred: !entry.preferred }
+                        : entry
+                )
+            );
 
         };
 
@@ -1305,6 +1383,9 @@ const objectKeys = [
                                 isSolo(item.localItem)
                                     ? "solo"
                                     : "duet",
+                            preferred:
+                                !isSolo(item.localItem) &&
+                                Boolean(item.localItem.preferred),
                             songId:
                                 item.databaseSongId,
                             databaseSongId:
@@ -1374,13 +1455,52 @@ const objectKeys = [
     const remaining = Math.max(MAX_SONGS - duetSongs.length, 0);
     const progressPercent = Math.min((duetSongs.length / MAX_SONGS) * 100, 100);
 
+    const starredCount = duetSongs.filter(item => item.preferred).length;
+
+    const renderStar = item => {
+
+        if (isSolo(item)) {
+            return null;
+        }
+
+        if (submissionComplete) {
+            return item.preferred ? (
+                <span className="song-row-star is-on is-static" title="Your preferred song" aria-label="Preferred song">★</span>
+            ) : null;
+        }
+
+        const full = !item.preferred && starredCount >= MAX_PREFERRED;
+
+        return (
+            <button
+                type="button"
+                className={`song-row-star${item.preferred ? " is-on" : ""}${full ? " is-full" : ""}`}
+                onClick={() => togglePreferred(item.requestId)}
+                aria-pressed={Boolean(item.preferred)}
+                aria-label={item.preferred ? "Remove from preferred songs" : "Mark as preferred song"}
+                title={
+                    item.preferred
+                        ? "Preferred - tap to remove"
+                        : full
+                            ? `You've starred ${MAX_PREFERRED} songs already`
+                            : "Tap to mark as a preferred song"
+                }
+            >
+                {item.preferred ? "★" : "☆"}
+            </button>
+        );
+
+    };
+
     const renderSongRow = (item, { onAction, actionLabel, actionBusy, actionDisabled, actionVariant, statusLabel }) => {
 
         const song = item.song || {};
 
         return (
 
-            <div className="song-row" key={item.requestId || item.id}>
+            <div className={`song-row${item.preferred ? " is-preferred" : ""}`} key={item.requestId || item.id}>
+
+                {renderStar(item)}
 
                 {song.thumbnail ? (
                     <img src={song.thumbnail} alt={song.title} className="song-row-thumb" />
@@ -1396,7 +1516,10 @@ const objectKeys = [
                             : song.music_director || song.artist || ""}
                     </div>
                     {statusLabel && (
-                        <div className="song-row-status">{statusLabel}</div>
+                        <div className="song-row-status">
+                            {statusLabel}
+                            {item.preferred ? " · ★ Preferred" : ""}
+                        </div>
                     )}
                 </div>
 
@@ -1479,6 +1602,18 @@ const objectKeys = [
                     <>
 
                         <h3 className="my-songs-group-title">Duet songs</h3>
+
+                        {!submissionComplete && (
+                            <p className="song-preferred-hint">
+                                ☆ Tap the star on up to {MAX_PREFERRED} songs you'd most like to sing
+                                - we'll try to pair you on those first.
+                                <b> {starredCount}/{MAX_PREFERRED} starred</b>
+                            </p>
+                        )}
+
+                        {preferredNotice && !submissionComplete && (
+                            <div className="songs-status-banner error">{preferredNotice}</div>
+                        )}
 
                         <div className="song-row-list">
                             {duetSongs.map(item => renderSelectedRow(item))}

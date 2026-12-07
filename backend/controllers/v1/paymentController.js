@@ -50,6 +50,9 @@ const VALID_STATUSES = [
     "Rejected"
 ];
 
+// Singers may star up to 2 of their duets as top priority
+const MAX_PREFERRED_SONGS = 2;
+
 const cleanString = (value) => {
     if (value === null || value === undefined) {
         return "";
@@ -107,7 +110,8 @@ const createPayment = async (req, res) => {
         const {
             singer_id,
             selected_song_ids,
-            solo_song_id
+            solo_song_id,
+            preferred_song_ids
         } = req.body || {};
 
         const soloSongId = cleanString(solo_song_id) || null;
@@ -132,6 +136,26 @@ const createPayment = async (req, res) => {
         const songIds = normalizeSongIds(
             selected_song_ids
         );
+
+        // ------------------------------------------------------
+        // PREFERRED (★) - up to 2 of the duets, optional
+        // ------------------------------------------------------
+
+        const preferredSongIds = normalizeSongIds(preferred_song_ids);
+
+        if (preferredSongIds.length > MAX_PREFERRED_SONGS) {
+            return res.status(400).json({
+                success: false,
+                message: `You can star up to ${MAX_PREFERRED_SONGS} preferred songs.`
+            });
+        }
+
+        if (preferredSongIds.some(id => !songIds.includes(id))) {
+            return res.status(400).json({
+                success: false,
+                message: "Preferred songs must be among your duet songs."
+            });
+        }
 
         // ------------------------------------------------------
         // VERIFY SINGER
@@ -284,22 +308,37 @@ const createPayment = async (req, res) => {
         // CREATE PAYMENT
         // ------------------------------------------------------
 
-        const {
-            data: payment,
-            error: paymentError
-        } = await supabase
+        const paymentRow = {
+            singer_id,
+            amount: PAYMENT_AMOUNT,
+            payment_type: "Singer Registration",
+            status: "Pending",
+            selected_song_ids: songIds,
+            solo_song_id: soloSongId,
+            event_id: eventId
+        };
+
+        const insertPayment = row => supabase
             .from("payments")
-            .insert({
-                singer_id,
-                amount: PAYMENT_AMOUNT,
-                payment_type: "Singer Registration",
-                status: "Pending",
-                selected_song_ids: songIds,
-                solo_song_id: soloSongId,
-                event_id: eventId
-            })
+            .insert(row)
             .select()
             .single();
+
+        let {
+            data: payment,
+            error: paymentError
+        } = await insertPayment({
+            ...paymentRow,
+            preferred_song_ids: preferredSongIds
+        });
+
+        // preferred_song_ids comes from a migration - until it has
+        // been run, save the payment without the stars rather than
+        // block the singer.
+        if (paymentError && /preferred_song_ids/i.test(paymentError.message || "")) {
+            console.warn("CREATE PAYMENT: preferred_song_ids missing - run 2026-12-08_preferred_songs.sql");
+            ({ data: payment, error: paymentError } = await insertPayment(paymentRow));
+        }
 
         if (paymentError) {
             console.error(

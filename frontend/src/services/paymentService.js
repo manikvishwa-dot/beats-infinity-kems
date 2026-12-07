@@ -35,10 +35,12 @@ const handleResponse = async (response) => {
 
 // selectedSongIds - the duet songs (sent to pairing)
 // soloSongId      - optional solo (male singers only), or null
+// preferredSongIds - up to 2 of the duets, starred as top priority
 const createPayment = async (
     singerId,
     selectedSongIds,
-    soloSongId = null
+    soloSongId = null,
+    preferredSongIds = []
 ) => {
     const response = await fetch(
         API_BASE_URL,
@@ -50,7 +52,8 @@ const createPayment = async (
             body: JSON.stringify({
                 singer_id: singerId,
                 selected_song_ids: selectedSongIds,
-                solo_song_id: soloSongId
+                solo_song_id: soloSongId,
+                preferred_song_ids: preferredSongIds
             })
         }
     );

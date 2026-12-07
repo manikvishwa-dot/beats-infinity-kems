@@ -31,6 +31,25 @@ const PAIRING_COLUMNS = [
     { key: "note", header: "Note (reference only, ignored on import)", width: 26 }
 ];
 
+// ★ shown next to a song a singer starred as one of their 2
+// preferred songs. names: singer names (falsy entries skipped).
+function PreferredStar({ names }) {
+    const who = names.filter(Boolean);
+
+    if (who.length === 0) {
+        return null;
+    }
+
+    const label = `Preferred song of ${who.join(" and ")}`;
+
+    return (
+        <span className="pairing-preferred-star" title={label} aria-label={label}>
+            {"★".repeat(who.length)}
+        </span>
+    );
+}
+
+
 function PairingManagement() {
 
     const [suggestions, setSuggestions] = useState({
@@ -171,6 +190,13 @@ function PairingManagement() {
             }
 
             groups.get(candidate.male_singer_id).matches.push(candidate);
+        });
+
+        // ★ songs a singer starred as top priority come first
+        const starScore = match => (match.male_preferred ? 1 : 0) + (match.female_preferred ? 1 : 0);
+
+        groups.forEach(group => {
+            group.matches.sort((a, b) => starScore(b) - starScore(a));
         });
 
         return [...groups.values()].sort((a, b) =>
@@ -806,7 +832,15 @@ function PairingManagement() {
                                                                     disabled={bulkSaving}
                                                                 />
                                                             </td>
-                                                            <td>{candidate.song_title}</td>
+                                                            <td>
+                                                                {candidate.song_title}
+                                                                <PreferredStar
+                                                                    names={[
+                                                                        candidate.male_preferred && group.male_singer_name,
+                                                                        candidate.female_preferred && candidate.female_singer_name
+                                                                    ]}
+                                                                />
+                                                            </td>
                                                             <td>{candidate.female_singer_name}</td>
                                                             <td>
                                                                 <span className="pairing-status-pill potential">
@@ -1004,7 +1038,10 @@ function PairingManagement() {
 
                                             return (
                                                 <tr key={openSong.song_id}>
-                                                    <td>{openSong.song_title}</td>
+                                                    <td>
+                                                        {openSong.song_title}
+                                                        <PreferredStar names={[openSong.preferred && openSong.singer_name]} />
+                                                    </td>
                                                     <td>{openSong.singer_name}</td>
                                                     <td>
                                                         <select
@@ -1063,7 +1100,10 @@ function PairingManagement() {
                                     <tbody>
                                         {openSongsFemale.map(openSong => (
                                             <tr key={openSong.song_id}>
-                                                <td>{openSong.song_title}</td>
+                                                <td>
+                                                    {openSong.song_title}
+                                                    <PreferredStar names={[openSong.preferred && openSong.singer_name]} />
+                                                </td>
                                                 <td>{openSong.singer_name}</td>
                                             </tr>
                                         ))}

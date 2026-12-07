@@ -309,10 +309,16 @@ const SingerPayment = () => {
 
             const solo = soloOf(selection);
 
+            const preferredIds = duetsOf(selection)
+                .filter(song => song.preferred)
+                .map(songIdOf)
+                .slice(0, 2);
+
             const result = await createPayment(
                 singerId,
                 songIds,
-                solo ? songIdOf(solo) : null
+                solo ? songIdOf(solo) : null,
+                preferredIds
             );
 
             setPayment(
@@ -659,6 +665,7 @@ const SingerPayment = () => {
                                                 "Selected Song"}
                                             {item.movie ? ` (${item.movie})` : ""}
                                             {item.kind === "solo" ? " - Solo" : ""}
+                                            {item.preferred ? " ★ Preferred" : ""}
                                         </li>
                                     )
                                 )}

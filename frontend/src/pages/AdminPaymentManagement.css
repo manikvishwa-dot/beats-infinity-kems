@@ -688,3 +688,9 @@
     background: transparent;
     color: #cfcfcf;
 }
+
+
+/* ★ singer's preferred song */
+.payment-preferred-star {
+    color: #ffc83d;
+}
