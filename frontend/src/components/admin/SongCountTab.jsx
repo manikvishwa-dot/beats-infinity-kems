@@ -29,6 +29,60 @@ const songLine = song =>
 
 const EMPTY_STAT = { total: 0, done: 0, duets: 0, solos: 0, songs: [] };
 
+// Speedometer-style dial: a thick arc clockwise from 12 o'clock for the share
+// sung, tick marks round the rest of the dial, percentage in the middle.
+const GAUGE_TICKS = 30;
+const GAUGE_ARC = 2 * Math.PI * 38;
+
+function SongGauge({ done, total }) {
+    const share = total > 0 ? done / total : 0;
+    const percent = Math.round(share * 100);
+    const label = total > 0 ? `${done} of ${total} songs sung (${percent}%)` : "No songs allocated";
+
+    return (
+        <svg
+            className={`songcount-gauge${total > 0 && done === total ? " is-full" : ""}${total === 0 ? " is-empty" : ""}`}
+            viewBox="0 0 100 100"
+            role="img"
+            aria-label={label}
+        >
+            <title>{label}</title>
+            {Array.from({ length: GAUGE_TICKS }, (_, index) => {
+                const position = index / GAUGE_TICKS;
+                if (share > 0 && position < share) return null;
+                const angle = position * 2 * Math.PI;
+                const major = index % 5 === 0;
+                const inner = major ? 30 : 34;
+                const x = Math.sin(angle);
+                const y = -Math.cos(angle);
+                return (
+                    <line
+                        key={index}
+                        className={major ? "tick major" : "tick"}
+                        x1={50 + x * inner}
+                        y1={50 + y * inner}
+                        x2={50 + x * 44}
+                        y2={50 + y * 44}
+                    />
+                );
+            })}
+            {share > 0 && (
+                <circle
+                    className="arc"
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    strokeDasharray={`${share * GAUGE_ARC} ${GAUGE_ARC}`}
+                    transform="rotate(-90 50 50)"
+                />
+            )}
+            <text x="50" y="50" dominantBaseline="central" textAnchor="middle">
+                {total > 0 ? `${percent}%` : "–"}
+            </text>
+        </svg>
+    );
+}
+
 function SongCountTab({ eventId }) {
 
     const [data, setData] = useState(null);
@@ -198,7 +252,7 @@ function SongCountTab({ eventId }) {
                                 <tr>
                                     <th className="col-num">#</th>
                                     <th className="col-name">Singer Name</th>
-                                    <th className="col-dots">Songs</th>
+                                    <th className="col-gauge">Progress</th>
                                     <th className="col-num" title="Songs sung so far, out of songs allocated">Completed / Allocated</th>
                                     <th className="col-num">Still to Sing</th>
                                     <th className="col-num">Solos</th>
@@ -236,16 +290,8 @@ function SongCountTab({ eventId }) {
                                                         {item.name}
                                                     </button>
                                                 </td>
-                                                <td className="col-dots">
-                                                    <span className="songcount-dots" aria-hidden="true">
-                                                        {item.songs.map((song, songIndex) => (
-                                                            <span
-                                                                key={`${song.title}-${songIndex}`}
-                                                                className={`songdot ${song.partner ? "duet" : "solo"}${song.completed ? " sung" : ""}`}
-                                                                title={`${song.title || "(no title)"} - ${song.partner ? `duet with ${song.partner}` : "solo"} - ${song.completed ? "sung" : "still to sing"}`}
-                                                            />
-                                                        ))}
-                                                    </span>
+                                                <td className="col-gauge">
+                                                    <SongGauge done={item.done} total={item.total} />
                                                 </td>
                                                 <td className="col-num">
                                                     <span className="songcount-ratio">
@@ -385,12 +431,6 @@ function SongCountTab({ eventId }) {
                     <button type="button" className={sortBy === "count" ? "active" : ""} onClick={() => setSortBy("count")}>Most allocated</button>
                     <button type="button" className={sortBy === "sung" ? "active" : ""} onClick={() => setSortBy("sung")}>Most completed</button>
                     <button type="button" className={sortBy === "left" ? "active" : ""} onClick={() => setSortBy("left")}>Most still to sing</button>
-                </div>
-                <div className="songcount-legend" aria-hidden="true">
-                    <span><i className="songdot solo sung" /> Sung</span>
-                    <span><i className="songdot solo" /> Still to sing</span>
-                    <span><i className="songdot solo" /> Solo</span>
-                    <span><i className="songdot duet" /> Duet</span>
                 </div>
             </div>
 
