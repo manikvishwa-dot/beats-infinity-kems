@@ -84,8 +84,8 @@ const eventLine = (event, lang) => {
 // ---------- friendly openers so Mr.Brain doesn't sound canned ----------
 
 export const OPENERS = {
-    en: ["Sure! ", "Happy to help 😊 ", "Good question! ", "Of course! ", "Here you go! "],
-    ta: ["கண்டிப்பா! ", "சொல்றேன் 😊 ", "நல்ல கேள்வி! ", "ஓகே! ", "இதோ பாருங்க! "]
+    en: ["Sure! ", "Happy to help! 😊 ", "Good question! ", "Of course! ", "Here you go! "],
+    ta: ["கண்டிப்பா! ", "சொல்றேன்! 😊 ", "நல்ல கேள்வி! ", "ஓகே! ", "இதோ பாருங்க! "]
 };
 
 // ---------- topics ----------

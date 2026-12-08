@@ -6,7 +6,7 @@ import { getActiveEvent } from "../../services/eventService";
 import { answerFor, detectLang, fallbackText, findTopic, topicById } from "./brainMatch.js";
 import { CHIP_LABELS, CONTACT, STARTERS } from "./brainKnowledge.js";
 import BrainAvatar from "./BrainAvatar";
-import { IS_IOS, currentVoiceName, hasVoiceFor, listen, nextVoice, speak, stopSpeaking, unlockSpeech, voiceCount, voiceSupport } from "./brainVoice.js";
+import { IS_IOS, currentVoiceName, hasVoiceFor, isFullyRecorded, listen, nextVoice, speak, stopSpeaking, unlockSpeech, voiceCount, voiceSupport } from "./brainVoice.js";
 
 import "./MrBrain.css";
 
@@ -51,6 +51,7 @@ const UI = {
             network: "Voice typing needs internet. Check your connection and try again.",
             "language-not-supported": "Voice typing in this language isn't available on this phone. Try the 🎤 on your keyboard.",
             failed: "The mic didn't start. Tap 🎤 again - or use the 🎤 on your keyboard.",
+            "ios-tamil": "iPhone can't do Tamil voice typing on websites. Tap EN at the top and speak in English - or type in Tamil.",
             nothing: "I didn't catch anything 🙂 Tap 🎤 and speak a little closer."
         },
         teaser: "Hi! I'm Mr.Brain 👋 Need help with joining, songs or payment?",
@@ -91,6 +92,7 @@ const UI = {
             network: "Voice typing-க்கு internet வேணும். Connection-ஐ ஒரு தடவை பாருங்க.",
             "language-not-supported": "இந்த phone-ல Tamil voice typing இல்ல. Keyboard-ல இருக்குற 🎤 use பண்ணுங்க.",
             failed: "Mic start ஆகல. திரும்ப 🎤 தட்டுங்க - இல்லனா keyboard 🎤.",
+            "ios-tamil": "iPhone-ல website-க்குள்ள Tamil voice typing வேலை செய்யாது 😕 மேல EN தட்டி English-ல பேசுங்க - இல்லனா Tamil-ல type பண்ணுங்க, Tamil-லயே பதில் சொல்றேன்.",
             nothing: "ஒண்ணும் கேக்கல 🙂 🎤 தட்டி கொஞ்சம் கிட்ட வெச்சு பேசுங்க."
         },
         teaser: "வணக்கம்! நான் Mr.Brain 👋 Join, songs, payment - ஏதாவது help வேணுமா?",
@@ -237,8 +239,11 @@ function MrBrainWidget() {
             return;
         }
         lastSpoken.current = { text, messageLang, id };
-        setVoiceName(currentVoiceName(messageLang));
-        setVoiceChoices(voiceCount(messageLang));
+        // recorded answers play in the natural voice on every phone;
+        // "Change voice" only matters for the phone's own voice
+        const natural = isFullyRecorded(text, messageLang);
+        setVoiceName(natural ? (messageLang === "ta" ? "Valluvar · natural voice" : "Prabhat · natural voice") : currentVoiceName(messageLang));
+        setVoiceChoices(natural ? 0 : voiceCount(messageLang));
         speak(text, messageLang, {
             onStart: () => setSpeakingId(id || "speaking"),
             onEnd: () => setSpeakingId(current => (current === (id || "speaking") ? "" : current))
@@ -474,6 +479,8 @@ function MrBrainWidget() {
     };
 
     const openChat = () => {
+        // the launcher tap lets iPhones play the spoken greeting
+        if (voiceOn) unlockSpeech();
         setTeaser(false);
         setOpen(true);
         if (messages.length === 0) greet();

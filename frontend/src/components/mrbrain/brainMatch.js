@@ -154,7 +154,7 @@ export const answerFor = (topic, ctx) => {
 
 export const topicById = id => TOPICS.find(topic => topic.id === id);
 
-const FALLBACKS = [
+export const FALLBACKS = [
     {
         en: "Hmm, that one's not in my notes yet 🤔 Shall I ask the team for you? They'll reply on WhatsApp.",
         ta: "ம்ம், இது பத்தி எனக்கு இன்னும் தெரியல 🤔 Team-கிட்ட கேட்டு சொல்லட்டுமா? அவங்க WhatsApp-ல பதில் சொல்லுவாங்க."
