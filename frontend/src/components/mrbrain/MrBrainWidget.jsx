@@ -6,7 +6,7 @@ import { getActiveEvent } from "../../services/eventService";
 import { answerFor, detectLang, fallbackText, findTopic, topicById } from "./brainMatch.js";
 import { CHIP_LABELS, CONTACT, STARTERS } from "./brainKnowledge.js";
 import BrainAvatar from "./BrainAvatar";
-import { canListen, hasVoiceFor, listen, speak, stopSpeaking, unlockSpeech } from "./brainVoice.js";
+import { IS_IOS, hasVoiceFor, listen, speak, stopSpeaking, unlockSpeech, voiceSupport } from "./brainVoice.js";
 
 import "./MrBrain.css";
 
@@ -40,6 +40,19 @@ const UI = {
         voiceOff: "Voice replies off",
         noTamilVoice: "This phone has no Tamil voice installed, so I'll show Tamil as text only. (Android: Settings → Text-to-speech → install Tamil.)",
         noMic: "Voice typing isn't supported in this browser - try Chrome.",
+        micState: { starting: "Getting the mic ready…", listening: "Listening… speak now" },
+        micDone: "Done",
+        micErr: {
+            inapp: "Voice doesn't work inside this app's browser. Open beatsinfinity.online in Chrome or Safari - or tap the 🎤 on your keyboard to speak.",
+            none: "This browser can't do voice typing. Tap the 🎤 on your phone keyboard to speak instead - it works the same way.",
+            blockedIos: "The mic is blocked. On iPhone: Settings › Safari › Microphone › Allow, and Settings › Siri › turn on \"Siri & Dictation\". Or tap the 🎤 on your keyboard to speak.",
+            blocked: "The mic is blocked. Tap the 🔒 next to the website address › Permissions › allow Microphone, then try again. Or tap the 🎤 on your keyboard.",
+            "audio-capture": "No microphone found - another app may be using it. Close calls / voice notes and try again.",
+            network: "Voice typing needs internet. Check your connection and try again.",
+            "language-not-supported": "Voice typing in this language isn't available on this phone. Try the 🎤 on your keyboard.",
+            failed: "The mic didn't start. Tap 🎤 again - or use the 🎤 on your keyboard.",
+            nothing: "I didn't catch anything 🙂 Tap 🎤 and speak a little closer."
+        },
         teaser: "Hi! I'm Mr.Brain 👋 Need help with joining, songs or payment?",
         open: "Ask Mr.Brain",
         close: "Close chat",
@@ -67,6 +80,19 @@ const UI = {
         voiceOff: "குரல் பதில் ஆஃப்",
         noTamilVoice: "இந்த போன்ல தமிழ் குரல் நிறுவப்படலை, அதனால தமிழை எழுத்தா மட்டும் காட்டுவேன். (Android: Settings → Text-to-speech → Tamil நிறுவுங்க.)",
         noMic: "இந்த browser-ல குரல் டைப்பிங் இல்லை - Chrome-ல முயற்சி பண்ணுங்க.",
+        micState: { starting: "மைக் தயாராகிறது…", listening: "கேட்கிறேன்… இப்போ பேசுங்க" },
+        micDone: "முடிந்தது",
+        micErr: {
+            inapp: "இந்த app-க்குள்ள குரல் வேலை செய்யாது. beatsinfinity.online-ஐ Chrome அல்லது Safari-ல திறங்க - அல்லது கீபோர்டுல உள்ள 🎤 அழுத்தி பேசுங்க.",
+            none: "இந்த browser-ல குரல் டைப்பிங் இல்லை. போன் கீபோர்டுல உள்ள 🎤 அழுத்தி பேசுங்க - அதே மாதிரி வேலை செய்யும்.",
+            blockedIos: "மைக் அனுமதி இல்லை. iPhone-ல: Settings › Safari › Microphone › Allow, அப்புறம் Settings › Siri › \"Siri & Dictation\" ON பண்ணுங்க. அல்லது கீபோர்டு 🎤 பயன்படுத்துங்க.",
+            blocked: "மைக் அனுமதி இல்லை. website முகவரி பக்கத்துல உள்ள 🔒 › Permissions › Microphone Allow பண்ணிட்டு மறுபடி முயற்சி பண்ணுங்க. அல்லது கீபோர்டு 🎤.",
+            "audio-capture": "மைக் கிடைக்கலை - வேற app பயன்படுத்துதோ? call / voice note மூடிட்டு மறுபடி முயற்சி பண்ணுங்க.",
+            network: "குரல் டைப்பிங்குக்கு இன்டர்நெட் வேணும். connection பாருங்க.",
+            "language-not-supported": "இந்த போன்ல தமிழ் குரல் டைப்பிங் இல்லை. கீபோர்டுல உள்ள 🎤 பயன்படுத்துங்க.",
+            failed: "மைக் ஆரம்பிக்கலை. மறுபடி 🎤 அழுத்துங்க - அல்லது கீபோர்டு 🎤.",
+            nothing: "எதுவும் கேட்கலை 🙂 🎤 அழுத்தி கொஞ்சம் பக்கத்துல பேசுங்க."
+        },
         teaser: "வணக்கம்! நான் மிஸ்டர் பிரெயின் 👋 சேர்வது, பாடல், பணம் - உதவி வேணுமா?",
         open: "மிஸ்டர் பிரெயினிடம் கேளுங்க",
         close: "மூடு",
@@ -135,6 +161,9 @@ function MrBrainWidget() {
     const [listening, setListening] = useState(false);
     // what the singer is saying, shown live while listening
     const [liveText, setLiveText] = useState("");
+    const [micState, setMicState] = useState("starting");
+    // the text box was filled by voice: Send glows, answer is spoken too
+    const [voiceDraft, setVoiceDraft] = useState(false);
     // id of the message being read aloud (shows "Speaking... Stop")
     const [speakingId, setSpeakingId] = useState("");
     const [event, setEvent] = useState(null);
@@ -145,8 +174,6 @@ function MrBrainWidget() {
     const listRef = useRef(null);
     const inputRef = useRef(null);
     const stopListening = useRef(null);
-    // the text box was filled by voice -> answer by voice too
-    const voiceDraft = useRef(false);
     const eventLoaded = useRef(false);
     const tamilVoiceWarned = useRef(false);
 
@@ -354,21 +381,29 @@ function MrBrainWidget() {
 
     // ---------- voice input ----------
 
+    const micError = code => {
+        const errors = t.micErr;
+        if (code === "not-allowed" || code === "service-not-allowed") return IS_IOS ? errors.blockedIos : errors.blocked;
+        return errors[code] || errors.failed;
+    };
+
     const toggleMic = () => {
         if (listening) {
             stopListening.current?.();
-            setListening(false);
-            setLiveText("");
             return;
         }
-        if (!canListen()) {
-            setNotice(t.noMic);
+        const support = voiceSupport();
+        if (support !== "ok") {
+            setNotice(t.micErr[support]);
+            inputRef.current?.focus();
             return;
         }
-        // this tap also lets iPhones speak the answer later
-        unlockSpeech();
+        // Not speaking while listening: on iPhone the two fight over
+        // the speaker/mic and the mic stays silent
         stopTalking();
+        setNotice("");
         setListening(true);
+        setMicState("starting");
         setLiveText("");
         // Like WhatsApp voice typing: words go into the box, the singer
         // checks them and taps Send - nothing is sent automatically
@@ -376,17 +411,24 @@ function MrBrainWidget() {
         const join = text => [before, text].filter(Boolean).join(" ");
         stopListening.current = listen({
             lang,
+            onState: setMicState,
             onText: text => {
                 setLiveText(text);
                 setInput(join(text));
             },
-            onEnd: text => {
+            onEnd: (text, error) => {
+                stopListening.current = null;
                 setListening(false);
                 setLiveText("");
                 if (text) {
                     setInput(join(text));
-                    voiceDraft.current = true;
-                    setTimeout(() => inputRef.current?.focus(), 50);
+                    setVoiceDraft(true);
+                }
+                else if (error && error !== "aborted") {
+                    setNotice(micError(error));
+                }
+                else if (!error) {
+                    setNotice(t.micErr.nothing);
                 }
             }
         });
@@ -663,11 +705,11 @@ function MrBrainWidget() {
 
                     {listening && (
                         <div className="mrb-listening" role="status">
-                            <button type="button" className="mrb-mic-big live" onClick={toggleMic} aria-label={lang === "ta" ? "நிறுத்து" : "Stop listening"}>
+                            <button type="button" className={`mrb-mic-big live${micState === "starting" ? " is-starting" : ""}`} onClick={toggleMic} aria-label={lang === "ta" ? "நிறுத்து" : "Stop listening"}>
                                 <span className="mrb-mic-icon" aria-hidden="true">🎤</span>
                             </button>
                             <div className="mrb-listening-text">
-                                <strong>{t.listening}</strong>
+                                <strong>{t.micState[micState] || t.listening}</strong>
                                 {liveText && <em className="mrb-live-words">“{liveText}”</em>}
                                 <span>
                                     {lang === "ta"
@@ -675,7 +717,7 @@ function MrBrainWidget() {
                                         : "Listening in English · to speak Tamil, tap தமிழ் above"}
                                 </span>
                             </div>
-                            <button type="button" className="mrb-listening-stop" onClick={toggleMic}>{lang === "ta" ? "முடிந்தது" : "Done"}</button>
+                            <button type="button" className="mrb-listening-stop" onClick={toggleMic}>{t.micDone}</button>
                         </div>
                     )}
 
@@ -684,8 +726,10 @@ function MrBrainWidget() {
                         hidden={listening}
                         onSubmit={event => {
                             event.preventDefault();
-                            const byVoice = voiceDraft.current;
-                            voiceDraft.current = false;
+                            const byVoice = voiceDraft;
+                            setVoiceDraft(false);
+                            // the Send tap lets iPhones speak the answer
+                            if (byVoice || voiceOn) unlockSpeech();
                             ask(input, { byVoice });
                         }}
                     >
@@ -703,13 +747,13 @@ function MrBrainWidget() {
                             value={input}
                             onChange={event => {
                                 setInput(event.target.value);
-                                if (!event.target.value) voiceDraft.current = false;
+                                if (!event.target.value) setVoiceDraft(false);
                             }}
                             placeholder={t.placeholder}
                             aria-label={t.placeholder}
                             maxLength={500}
                         />
-                        <button type="submit" className="mrb-send" disabled={!input.trim()} aria-label={t.send}>➤</button>
+                        <button type="submit" className={`mrb-send${voiceDraft && input.trim() ? " is-ready" : ""}`} disabled={!input.trim()} aria-label={t.send}>➤</button>
                     </form>
 
                     {zoom && (

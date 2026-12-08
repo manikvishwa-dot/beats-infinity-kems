@@ -852,3 +852,18 @@
         animation: none;
     }
 }
+
+/* voice text is in the box: Send glows until tapped */
+.mrb-send.is-ready {
+    animation: mrb-send-ready 1.2s ease-in-out infinite;
+}
+
+@keyframes mrb-send-ready {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+    50% { box-shadow: 0 0 0 8px rgba(34, 211, 238, 0); }
+}
+
+.mrb-mic-big.live.is-starting {
+    animation: none;
+    opacity: 0.8;
+}

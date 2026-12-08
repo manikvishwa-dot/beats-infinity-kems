@@ -138,64 +138,122 @@ const Recognition = typeof window !== "undefined"
 
 export const canListen = () => Boolean(Recognition);
 
-// Voice typing, like WhatsApp: keeps listening through pauses and
-// only reports the text - nothing is sent until the singer taps Send.
-//   onText(text)  live transcript so far (finished + in-progress words)
-//   onEnd(text)   listening stopped (Stop tapped, or the browser
-//                 ended it after a long silence)
+const UA = typeof navigator !== "undefined" ? navigator.userAgent : "";
+export const IS_IOS = /iPad|iPhone|iPod/.test(UA)
+    || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// Instagram / Facebook / WhatsApp in-app browsers have no voice typing
+const IN_APP = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(UA);
+
+// "ok" | "none" (browser can't) | "inapp" (open in Chrome/Safari)
+export const voiceSupport = () => {
+    if (IN_APP) return "inapp";
+    return Recognition ? "ok" : "none";
+};
+
+// Voice typing, like WhatsApp: keeps listening through short pauses
+// and only reports text - nothing is sent until the singer taps Send.
+// Each listening round is short (works on Android + iPhone alike) and
+// restarts by itself until the singer stops talking or taps Done.
+//   onState("starting" | "listening")
+//   onText(text)   live transcript so far
+//   onEnd(text, errorCode)  finished; errorCode only when it failed
 // Returns a function that stops listening.
-export const listen = ({ lang = "en", onText, onEnd }) => {
+const SILENCE_AFTER_SPEECH = 2500;
+const SILENCE_NO_SPEECH = 9000;
+const FATAL = ["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported", "bad-grammar"];
+
+export const listen = ({ lang = "en", onState, onText, onEnd }) => {
     if (!Recognition) {
-        onEnd?.("");
+        onEnd?.("", "none");
         return () => {};
     }
-    const recognition = new Recognition();
-    recognition.lang = LANG_CODE[lang] || "en-IN";
-    recognition.interimResults = true;
-    recognition.continuous = true;
-    recognition.maxAlternatives = 1;
 
-    let text = "";
-    let ended = false;
+    let committed = "";   // text from earlier rounds
+    let current = "";     // text of this round
+    let stopped = false;
+    let finished = false;
+    let heardAnything = false;
+    let lastSpeechAt = Date.now();
+    let recognition = null;
+    let watchdog = null;
 
-    recognition.onresult = event => {
-        const finals = [];
-        let interim = "";
-        for (let i = 0; i < event.results.length; i += 1) {
-            const piece = event.results[i][0].transcript.trim();
-            if (!piece) continue;
-            if (event.results[i].isFinal) {
-                // Some Android phones repeat the whole sentence so far
-                // in each result - keep the longest, don't add twice
-                const last = finals[finals.length - 1];
-                if (last && piece.toLowerCase().startsWith(last.toLowerCase())) finals[finals.length - 1] = piece;
-                else if (!last || !last.toLowerCase().startsWith(piece.toLowerCase())) finals.push(piece);
-            }
-            else {
-                interim = piece;
-            }
-        }
-        text = [...finals, interim].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-        onText?.(text);
+    const fullText = () => [committed, current].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+
+    const finish = error => {
+        if (finished) return;
+        finished = true;
+        stopped = true;
+        clearInterval(watchdog);
+        try { recognition?.abort(); } catch { /* already stopped */ }
+        onEnd?.(fullText(), error || "");
     };
 
-    const finish = () => {
-        if (ended) return;
-        ended = true;
-        onEnd?.(text);
-    };
+    const startRound = () => {
+        recognition = new Recognition();
+        recognition.lang = LANG_CODE[lang] || "en-IN";
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
 
-    recognition.onerror = finish;
-    recognition.onend = finish;
-
-    try {
+        recognition.onstart = () => onState?.("listening");
+        recognition.onresult = event => {
+            let text = "";
+            for (let i = 0; i < event.results.length; i += 1) {
+                text += ` ${event.results[i][0].transcript}`;
+            }
+            text = text.replace(/\s+/g, " ").trim();
+            if (text && text !== current) {
+                current = text;
+                heardAnything = true;
+                lastSpeechAt = Date.now();
+                onText?.(fullText());
+            }
+        };
+        recognition.onerror = event => {
+            const code = event?.error || "";
+            if (FATAL.includes(code)) finish(code);
+            // "no-speech" / "aborted": the next round carries on
+        };
+        recognition.onend = () => {
+            if (finished) return;
+            committed = fullText();
+            current = "";
+            if (stopped) {
+                finish();
+                return;
+            }
+            try {
+                startRound();
+            }
+            catch {
+                finish(heardAnything ? "" : "start-failed");
+            }
+        };
         recognition.start();
+    };
+
+    onState?.("starting");
+    try {
+        startRound();
     }
     catch {
-        finish();
+        finish("start-failed");
+        return () => {};
     }
 
+    // Stop by itself once the singer has finished talking
+    watchdog = setInterval(() => {
+        const quiet = Date.now() - lastSpeechAt;
+        if (heardAnything ? quiet > SILENCE_AFTER_SPEECH : quiet > SILENCE_NO_SPEECH) {
+            stopped = true;
+            try { recognition?.stop(); } catch { finish(); }
+            setTimeout(() => finish(), 800);
+        }
+    }, 300);
+
     return () => {
-        try { recognition.stop(); } catch { finish(); }
+        stopped = true;
+        try { recognition?.stop(); } catch { finish(); }
+        setTimeout(() => finish(), 800);
     };
 };
