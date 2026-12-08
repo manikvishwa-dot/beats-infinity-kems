@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { getFinalPairingList } from "../../services/adminDashboardService";
 import { exportToExcel } from "../../utils/excel";
@@ -35,7 +35,7 @@ function SongCountTab({ eventId }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [search, setSearch] = useState("");
-    const [sortBy, setSortBy] = useState("count");
+    const [sortBy, setSortBy] = useState("name");
     const [expanded, setExpanded] = useState(() => new Set());
     const [exporting, setExporting] = useState(false);
 
@@ -128,7 +128,9 @@ function SongCountTab({ eventId }) {
                     ? b.total - a.total || a.name.localeCompare(b.name)
                     : sortBy === "sung"
                         ? b.done - a.done || (a.total - a.done) - (b.total - b.done) || a.name.localeCompare(b.name)
-                        : a.name.localeCompare(b.name)
+                        : sortBy === "left"
+                            ? (b.total - b.done) - (a.total - a.done) || a.name.localeCompare(b.name)
+                            : a.name.localeCompare(b.name)
             );
     };
 
@@ -174,80 +176,122 @@ function SongCountTab({ eventId }) {
     const everyone = [...male, ...female];
     const zeroCount = everyone.filter(item => item.total === 0).length;
     const allDoneCount = everyone.filter(item => item.total > 0 && item.done === item.total).length;
-    const maxSongs = Math.max(1, ...everyone.map(item => item.total));
-    const average = list => (list.length ? (list.reduce((sum, item) => sum + item.total, 0) / list.length).toFixed(1) : "0");
 
     const renderGroup = (label, list, tone) => {
         const shown = arrange(list);
-        const songs = list.reduce((sum, item) => sum + item.total, 0);
-        const done = list.reduce((sum, item) => sum + item.done, 0);
+        const sum = key => list.reduce((total, item) => total + item[key], 0);
+        const songs = sum("total");
+        const done = sum("done");
 
         return (
             <section className={`songcount-group ${tone}`}>
                 <header>
-                    <h3>{label}</h3>
-                    <span>{list.length} singers · {done} of {songs} song slots sung · avg {average(list)}</span>
+                    <h3>{label} <span className="songcount-count">{list.length}</span></h3>
                 </header>
 
                 {shown.length === 0 ? (
                     <p className="songcount-empty">{search ? "No match." : `No ${label.toLowerCase()} on this event.`}</p>
                 ) : (
-                    <ul>
-                        {shown.map(item => {
-                            const open = expanded.has(item.id);
-                            const left = item.total - item.done;
-                            const allDone = item.total > 0 && left === 0;
-                            const summary = `${item.name}: ${item.done} of ${item.total} sung${left ? `, ${left} to go` : ""}`;
-                            return (
-                                <li
-                                    key={item.id}
-                                    className={[item.total === 0 ? "is-zero" : "", allDone ? "is-all-done" : ""].join(" ").trim()}
-                                >
-                                    <button
-                                        type="button"
-                                        className="songcount-row"
-                                        onClick={() => toggle(item.id)}
-                                        aria-expanded={open}
-                                        disabled={item.total === 0}
-                                        title={item.total === 0 ? "No songs yet" : `${summary} - click to ${open ? "hide" : "show"} songs`}
-                                    >
-                                        <span className="songcount-name">{item.name}</span>
-                                        <span className="songcount-bar" aria-hidden="true">
-                                            {item.done > 0 && (
-                                                <span className="sung" style={{ width: `${(item.done / maxSongs) * 100}%` }} />
-                                            )}
-                                            {left > 0 && (
-                                                <span className="left" style={{ width: `${(left / maxSongs) * 100}%` }} />
-                                            )}
-                                        </span>
-                                        <span className="songcount-split">
-                                            {item.duets > 0 && <em>{item.duets} duet{item.duets === 1 ? "" : "s"}</em>}
-                                            {item.solos > 0 && <em className="solo">{item.solos} solo</em>}
-                                        </span>
-                                        <b className="songcount-total" aria-label={summary}>
-                                            {item.done}<small>/{item.total}</small>
-                                        </b>
-                                        <span className={open ? "songcount-caret open" : "songcount-caret"} aria-hidden="true">›</span>
-                                    </button>
+                    <div className="songcount-table-wrap">
+                        <table className="songcount-table">
+                            <thead>
+                                <tr>
+                                    <th className="col-num">#</th>
+                                    <th className="col-name">Singer Name</th>
+                                    <th className="col-num" title="Songs sung so far, out of songs allocated">Completed / Allocated</th>
+                                    <th className="col-num">Still to Sing</th>
+                                    <th className="col-num">Solos</th>
+                                    <th className="col-num">Duets</th>
+                                    <th className="col-caret" aria-label="Show songs" />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {shown.map((item, index) => {
+                                    const open = expanded.has(item.id);
+                                    const left = item.total - item.done;
+                                    const allDone = item.total > 0 && left === 0;
+                                    const rowClass = [
+                                        item.total === 0 ? "is-zero" : "",
+                                        allDone ? "is-all-done" : "",
+                                        open ? "is-open" : ""
+                                    ].join(" ").trim();
 
-                                    {open && (
-                                        <ol className="songcount-songs">
-                                            {item.songs.map((song, index) => (
-                                                <li key={`${song.title}-${index}`} className={song.completed ? "is-sung" : ""}>
-                                                    <span>{song.title || "(no title)"}</span>
-                                                    {song.movie && <small>{song.movie}</small>}
-                                                    <i>
-                                                        {song.partner ? `with ${song.partner}` : "solo"}
-                                                        {song.completed ? " · ✓ sung" : ""}
-                                                    </i>
-                                                </li>
-                                            ))}
-                                        </ol>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
+                                    return (
+                                        <Fragment key={item.id}>
+                                            <tr
+                                                className={rowClass}
+                                                onClick={item.total ? () => toggle(item.id) : undefined}
+                                                title={item.total === 0 ? "No songs allocated yet" : `Click to ${open ? "hide" : "show"} songs`}
+                                            >
+                                                <td className="col-num muted">{index + 1}</td>
+                                                <td className="col-name">
+                                                    <button
+                                                        type="button"
+                                                        className="songcount-name"
+                                                        onClick={event => { event.stopPropagation(); toggle(item.id); }}
+                                                        aria-expanded={open}
+                                                        disabled={item.total === 0}
+                                                    >
+                                                        {item.name}
+                                                    </button>
+                                                </td>
+                                                <td className="col-num">
+                                                    <span className="songcount-ratio">
+                                                        <b>{item.done}</b> / {item.total}
+                                                    </span>
+                                                </td>
+                                                <td className="col-num">
+                                                    {item.total === 0
+                                                        ? <span className="songcount-tag warn">No songs</span>
+                                                        : allDone
+                                                            ? <span className="songcount-tag good">✓ Done</span>
+                                                            : left}
+                                                </td>
+                                                <td className="col-num">{item.solos || <span className="muted">0</span>}</td>
+                                                <td className="col-num">{item.duets || <span className="muted">0</span>}</td>
+                                                <td className="col-caret">
+                                                    {item.total > 0 && (
+                                                        <span className={open ? "songcount-caret open" : "songcount-caret"} aria-hidden="true">›</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+
+                                            {open && (
+                                                <tr className="songcount-songs-row">
+                                                    <td />
+                                                    <td colSpan={6}>
+                                                        <ol className="songcount-songs">
+                                                            {item.songs.map((song, songIndex) => (
+                                                                <li key={`${song.title}-${songIndex}`} className={song.completed ? "is-sung" : ""}>
+                                                                    <span>{song.title || "(no title)"}</span>
+                                                                    {song.movie && <small>{song.movie}</small>}
+                                                                    <i>
+                                                                        {song.partner ? `Duet with ${song.partner}` : "Solo"}
+                                                                        {song.completed ? " · ✓ sung" : ""}
+                                                                    </i>
+                                                                </li>
+                                                            ))}
+                                                        </ol>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </Fragment>
+                                    );
+                                })}
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td />
+                                    <td className="col-name">Total{search ? " (all singers)" : ""}</td>
+                                    <td className="col-num"><span className="songcount-ratio"><b>{done}</b> / {songs}</span></td>
+                                    <td className="col-num">{songs - done}</td>
+                                    <td className="col-num">{sum("solos")}</td>
+                                    <td className="col-num">{sum("duets")}</td>
+                                    <td />
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
                 )}
             </section>
         );
@@ -261,7 +305,7 @@ function SongCountTab({ eventId }) {
                     <h2>Song Count{data?.event_name ? ` - ${data.event_name}` : ""}</h2>
                     <p className="pairing-section-hint">
                         Songs each singer has on the <b>saved</b> Final List, and how many they've sung
-                        (ticked <b>Completed</b> on the Final List). Click a singer to see their songs.
+                        (ticked <b>Completed</b> on the Final List). Click a singer's row to see their songs.
                     </p>
                 </div>
                 <div className="songcount-actions">
@@ -324,13 +368,10 @@ function SongCountTab({ eventId }) {
                     aria-label="Search singer"
                 />
                 <div className="songcount-sort" role="group" aria-label="Sort">
-                    <button type="button" className={sortBy === "count" ? "active" : ""} onClick={() => setSortBy("count")}>Most songs</button>
-                    <button type="button" className={sortBy === "sung" ? "active" : ""} onClick={() => setSortBy("sung")}>Most sung</button>
                     <button type="button" className={sortBy === "name" ? "active" : ""} onClick={() => setSortBy("name")}>A – Z</button>
-                </div>
-                <div className="songcount-legend" aria-hidden="true">
-                    <span><i className="sung" /> Sung</span>
-                    <span><i className="left" /> Still to sing</span>
+                    <button type="button" className={sortBy === "count" ? "active" : ""} onClick={() => setSortBy("count")}>Most allocated</button>
+                    <button type="button" className={sortBy === "sung" ? "active" : ""} onClick={() => setSortBy("sung")}>Most completed</button>
+                    <button type="button" className={sortBy === "left" ? "active" : ""} onClick={() => setSortBy("left")}>Most still to sing</button>
                 </div>
             </div>
 

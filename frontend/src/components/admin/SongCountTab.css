@@ -112,33 +112,6 @@
     transition: width .4s ease;
 }
 
-/* ---------- legend ---------- */
-
-.songcount-legend {
-    display: flex;
-    gap: 14px;
-    margin-left: auto;
-    color: #a8a8a8;
-    font-size: 12.5px;
-}
-
-.songcount-legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.songcount-legend i {
-    width: 18px;
-    height: 8px;
-    border-radius: 999px;
-    background: #cfcfcf;
-}
-
-.songcount-legend i.left {
-    background: rgba(207,207,207,0.28);
-}
-
 /* ---------- search / sort ---------- */
 
 .songcount-tools {
@@ -191,18 +164,18 @@
     color: #ffffff;
 }
 
-/* ---------- male / female columns ---------- */
+/* ---------- male / female tables (stacked) ---------- */
 
 .songcount-columns {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
 }
 
 .songcount-group {
     --tone: #3987e5;
     min-width: 0;
-    padding: 14px 14px 10px;
+    padding: 14px 14px 8px;
     border-radius: 18px;
     background: #141414;
     border: 1px solid rgba(255,255,255,0.08);
@@ -214,29 +187,25 @@
 }
 
 .songcount-group header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
     padding: 0 6px 10px;
 }
 
 .songcount-group h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
     font-size: 15px;
     color: #ffffff;
 }
 
-.songcount-group header span {
-    color: #8a8a8a;
+.songcount-count {
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tone) 22%, transparent);
+    color: #ffffff;
     font-size: 12px;
-}
-
-.songcount-group ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+    font-weight: 600;
 }
 
 .songcount-empty {
@@ -245,108 +214,131 @@
     font-size: 13px;
 }
 
-.songcount-row {
+.songcount-table-wrap {
+    overflow-x: auto;
+}
+
+.songcount-table {
     width: 100%;
-    display: grid;
-    grid-template-columns: minmax(90px, 1.1fr) minmax(60px, 1fr) 116px 44px 14px;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 6px;
-    border: none;
-    border-radius: 10px;
-    background: transparent;
+    border-collapse: collapse;
+    font-size: 14px;
     color: #e0e0e0;
-    font-family: inherit;
-    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.songcount-table th {
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.14);
+    color: #9a9a9a;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.songcount-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.songcount-table .col-name {
+    width: 40%;
     text-align: left;
+}
+
+.songcount-table .col-num {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.songcount-table .col-caret {
+    width: 18px;
+    text-align: center;
+}
+
+.songcount-table tbody tr {
     cursor: pointer;
     transition: background .15s ease;
 }
 
-.songcount-row:hover:not(:disabled) {
-    background: rgba(255,255,255,0.05);
+.songcount-table tbody tr:hover,
+.songcount-table tbody tr.is-open {
+    background: rgba(255,255,255,0.04);
 }
 
-.songcount-row:disabled {
+.songcount-table tbody tr.is-zero,
+.songcount-table tbody tr.songcount-songs-row {
     cursor: default;
 }
 
+.songcount-table tbody tr.songcount-songs-row:hover {
+    background: transparent;
+}
+
+.songcount-table .muted {
+    color: #6f6f6f;
+}
+
 .songcount-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #ffffff;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.songcount-name:disabled {
+    cursor: default;
+}
+
+.songcount-ratio {
+    color: #9a9a9a;
+}
+
+.songcount-ratio b {
+    color: #ffffff;
+    font-size: 15px;
+}
+
+tr.is-all-done .songcount-ratio b {
+    color: #5fd38c;
+}
+
+tr.is-zero .songcount-name {
+    color: #fab219;
+}
+
+.songcount-tag {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
     font-weight: 600;
 }
 
-/* Stacked: sung (solid) + still to sing (faded), 2px apart */
-.songcount-bar {
-    display: flex;
-    justify-content: flex-start;
-    width: 100%;
-    gap: 2px;
-    height: 10px;
+.songcount-tag.good {
+    background: rgba(31,191,95,0.16);
+    color: #5fd38c;
 }
 
-.songcount-bar span {
-    display: block;
-    height: 100%;
-    border-radius: 4px;
-    background: var(--tone);
-    transition: width .4s ease;
+.songcount-tag.warn {
+    background: rgba(250,178,25,0.15);
+    color: #fab219;
 }
 
-.songcount-bar span.left {
-    background: color-mix(in srgb, var(--tone) 38%, transparent);
-}
-
-.songcount-split {
-    display: flex;
-    justify-content: flex-end;
-    gap: 4px;
-}
-
-.songcount-split em {
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.06);
-    color: #a8a8a8;
-    font-size: 11px;
-    font-style: normal;
-    white-space: nowrap;
-}
-
-.songcount-split em.solo {
-    background: rgba(255,213,74,0.12);
-    color: #e8c64a;
-}
-
-.songcount-total {
-    min-width: 44px;
-    padding: 3px 0;
-    border-radius: 8px;
-    background: rgba(255,255,255,0.08);
+.songcount-table tfoot td {
+    border-bottom: none;
+    border-top: 1px solid rgba(255,255,255,0.14);
     color: #ffffff;
-    font-size: 14px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-}
-
-.songcount-total small {
-    color: #9a9a9a;
-    font-size: 12px;
-    font-weight: 500;
-}
-
-li.is-all-done .songcount-total {
-    background: rgba(31,191,95,0.2);
-    box-shadow: inset 0 0 0 1px rgba(31,191,95,0.6);
-}
-
-li.is-all-done .songcount-total small {
-    color: #bfe9cf;
+    font-weight: 700;
 }
 
 .songcount-caret {
+    display: inline-block;
     color: #777;
     font-size: 16px;
     transition: transform .2s ease;
@@ -356,22 +348,9 @@ li.is-all-done .songcount-total small {
     transform: rotate(90deg);
 }
 
-li.is-zero .songcount-name {
-    color: #fab219;
-}
-
-li.is-zero .songcount-total {
-    background: rgba(250,178,25,0.15);
-    color: #fab219;
-}
-
-li.is-zero .songcount-caret {
-    visibility: hidden;
-}
-
 .songcount-songs {
-    margin: 2px 0 8px 6px;
-    padding: 6px 10px 6px 28px;
+    margin: 0 0 4px;
+    padding: 4px 10px 4px 26px;
     border-left: 2px solid var(--tone);
     color: #cfcfcf;
     font-size: 13px;
@@ -402,26 +381,19 @@ li.is-zero .songcount-caret {
 
 /* ---------- responsive ---------- */
 
-@media (max-width: 760px) {
-    .songcount-columns {
-        grid-template-columns: minmax(0, 1fr);
+@media (max-width: 600px) {
+    .songcount-table {
+        font-size: 13px;
     }
 
-    .songcount-row {
-        grid-template-columns: minmax(80px, 1fr) minmax(40px, .8fr) 44px 14px;
-    }
-
-    .songcount-split {
-        display: none;
+    .songcount-table th,
+    .songcount-table td {
+        padding: 8px 6px;
     }
 }
 
 @media (max-width: 480px) {
     .songcount-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .songcount-legend {
-        margin-left: 0;
     }
 }
