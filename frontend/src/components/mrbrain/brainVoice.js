@@ -108,10 +108,187 @@ const clean = text => String(text || "")
     .replace(/\s+/g, " ")
     .trim();
 
+// Tamil voices stumble on English letters ("Login page-ல"), so the
+// spoken copy writes English words the way Tamil speakers say them.
+// The text on screen is not changed.
+const TA_SAY = {
+    about: "அபவுட்",
+    add: "ஆட்",
+    admin: "அட்மின்",
+    already: "ஆல்ரெடி",
+    android: "ஆண்ட்ராய்டு",
+    announce: "அனவுன்ஸ்",
+    app: "ஆப்",
+    approval: "அப்ரூவல்",
+    as: "ஆஸ்",
+    available: "அவைலபிள்",
+    awaiting: "அவெயிட்டிங்",
+    beats: "பீட்ஸ்",
+    bike: "பைக்",
+    by: "பை",
+    call: "கால்",
+    car: "கார்",
+    cash: "கேஷ்",
+    chance: "சான்ஸ்",
+    check: "செக்",
+    choice: "சாய்ஸ்",
+    chrome: "க்ரோம்",
+    community: "கம்யூனிட்டி",
+    confirm: "கன்ஃபர்ம்",
+    contact: "கான்டாக்ட்",
+    dashboard: "டேஷ்போர்டு",
+    decent: "டீசன்ட்",
+    details: "டீடெயில்ஸ்",
+    different: "டிஃபரண்ட்",
+    digit: "டிஜிட்",
+    dress: "டிரஸ்",
+    duet: "டூயட்",
+    duets: "டூயட்ஸ்",
+    easy: "ஈஸி",
+    email: "ஈமெயில்",
+    event: "ஈவென்ட்",
+    events: "ஈவென்ட்ஸ்",
+    exists: "எக்ஸிஸ்ட்ஸ்",
+    expire: "எக்ஸ்பையர்",
+    extra: "எக்ஸ்ட்ரா",
+    face: "ஃபேஸ்",
+    fee: "ஃபீ",
+    female: "ஃபீமேல்",
+    fill: "ஃபில்",
+    fingerprint: "ஃபிங்கர்பிரிண்ட்",
+    fix: "ஃபிக்ஸ்",
+    for: "ஃபார்",
+    forgot: "ஃபர்காட்",
+    friend: "ஃப்ரெண்ட்",
+    full: "ஃபுல்",
+    gallery: "கேலரி",
+    gender: "ஜெண்டர்",
+    gpay: "ஜீபே",
+    google: "கூகுள்",
+    guess: "கெஸ்",
+    happy: "ஹேப்பி",
+    have: "ஹேவ்",
+    help: "ஹெல்ப்",
+    helper: "ஹெல்ப்பர்",
+    home: "ஹோம்",
+    i: "ஐ",
+    id: "ஐடி",
+    in: "இன்",
+    infinity: "இன்ஃபினிட்டி",
+    instagram: "இன்ஸ்டாகிராம்",
+    install: "இன்ஸ்டால்",
+    iphone: "ஐஃபோன்",
+    january: "ஜனவரி",
+    join: "ஜாயின்",
+    karaoke: "கரோக்கி",
+    list: "லிஸ்ட்",
+    live: "லைவ்",
+    lock: "லாக்",
+    login: "லாகின்",
+    made: "மேட்",
+    male: "மேல்",
+    match: "மேட்ச்",
+    message: "மெசேஜ்",
+    mobile: "மொபைல்",
+    my: "மை",
+    number: "நம்பர்",
+    ok: "ஓகே",
+    on: "ஆன்",
+    online: "ஆன்லைன்",
+    open: "ஓப்பன்",
+    optional: "ஆப்ஷனல்",
+    otp: "ஓடிபி",
+    page: "பேஜ்",
+    paid: "பெய்டு",
+    pairing: "பேரிங்",
+    pant: "பேண்ட்",
+    parking: "பார்க்கிங்",
+    partner: "பார்ட்னர்",
+    payment: "பேமெண்ட்",
+    paytm: "பேடிஎம்",
+    pending: "பெண்டிங்",
+    phone: "ஃபோன்",
+    phonepe: "ஃபோன்பே",
+    photos: "ஃபோட்டோஸ்",
+    pin: "பின்",
+    play: "ப்ளே",
+    preferred: "ப்ரிஃபர்டு",
+    proceed: "ப்ரொசீட்",
+    qr: "க்யூஆர்",
+    quick: "க்விக்",
+    ready: "ரெடி",
+    refund: "ரீஃபண்ட்",
+    register: "ரெஜிஸ்டர்",
+    registration: "ரெஜிஸ்ட்ரேஷன்",
+    road: "ரோடு",
+    safari: "சஃபாரி",
+    scan: "ஸ்கேன்",
+    screen: "ஸ்க்ரீன்",
+    seat: "சீட்",
+    seats: "சீட்ஸ்",
+    select: "செலக்ட்",
+    selected: "செலக்டட்",
+    set: "செட்",
+    share: "ஷேர்",
+    shorts: "ஷார்ட்ஸ்",
+    similar: "சிமிலர்",
+    singer: "சிங்கர்",
+    singers: "சிங்கர்ஸ்",
+    singing: "சிங்கிங்",
+    site: "சைட்",
+    solo: "சோலோ",
+    solos: "சோலோஸ்",
+    song: "சாங்",
+    songs: "சாங்ஸ்",
+    spelling: "ஸ்பெல்லிங்",
+    stage: "ஸ்டேஜ்",
+    star: "ஸ்டார்",
+    status: "ஸ்டேட்டஸ்",
+    store: "ஸ்டோர்",
+    sure: "ஷ்யூர்",
+    team: "டீம்",
+    tension: "டென்ஷன்",
+    the: "தி",
+    this: "திஸ்",
+    tip: "டிப்",
+    to: "டு",
+    transaction: "ட்ரான்ஸாக்ஷன்",
+    type: "டைப்",
+    upi: "யுபிஐ",
+    venue: "வென்யூ",
+    walk: "வாக்",
+    wallet: "வாலட்",
+    website: "வெப்சைட்",
+    welcome: "வெல்கம்",
+    whatsapp: "வாட்ஸ்அப்",
+    a: "ஒரு",
+    sapthaswarangal: "சப்தஸ்வரங்கள்",
+    officialbeatsinfinity: "அஃபிஷியல் பீட்ஸ் இன்ஃபினிட்டி"
+};
+
+const VOWEL_SIGN = { அ: "", ஆ: "ா", இ: "ி", ஈ: "ீ", உ: "ு", ஊ: "ூ", எ: "ெ", ஏ: "ே", ஐ: "ை", ஒ: "ொ", ஓ: "ோ" };
+
+const tamilSay = text => text
+    .replace(/beatsinfinity23@gmail\.com/gi, "பீட்ஸ் இன்ஃபினிட்டி 23 அட் ஜிமெயில் டாட் காம்")
+    .replace(/₹\s?(\d+)/g, "$1 ரூபாய்")
+    .replace(/[∞@]/g, " ")
+    // "Forgot PIN? தட்டுங்க" is one sentence, not a question
+    .replace(/([A-Za-z])\?(?=\s)/g, "$1")
+    .replace(/[A-Za-z][A-Za-z0-9]*/g, word => TA_SAY[word.toLowerCase()] || word)
+    // suffixes joined back the way they are said:
+    // "நம்பர்-உம்" -> "நம்பரும்", "ரெடி-ஆ" -> "ரெடியா", "பேஜ்-ல" -> "பேஜ்ல"
+    .replace(/்-([அஆஇஈஉஊஎஏஐஒஓ])/g, (match, vowel) => VOWEL_SIGN[vowel])
+    .replace(/([\u0B80-\u0BFF])-([அஆஇஈஉஊஎஏஐஒஓ])/g, (match, last, vowel) => `${last}ய${VOWEL_SIGN[vowel]}`)
+    .replace(/([\u0B80-\u0BFF])-([\u0B80-\u0BFF])/g, "$1$2")
+    // short words double the last letter before a vowel: "\u0BAA\u0BBF\u0BA9\u0BC1\u0BAE\u0BCD" -> "\u0BAA\u0BBF\u0BA9\u0BCD\u0BA9\u0BC1\u0BAE\u0BCD"
+    .replace(/\u0BAA\u0BBF\u0BA9([\u0BBE\u0BBF\u0BC1\u0BC8\u0BCA\u0BCB])/g, "\u0BAA\u0BBF\u0BA9\u0BCD\u0BA9$1")
+    .replace(/\s+/g, " ");
+
 // The spoken sentences of a message. The same function is used by
 // scripts/brain-audio.mjs, so each sentence finds its recorded clip.
-export const speechSentences = (text, lang = "en") => clean(text)
-    .replace(/Mr\.\s?Brain/g, lang === "ta" ? "மிஸ்டர் பிரெயின்" : "Mister Brain")
+export const speechSentences = (text, lang = "en") => (lang === "ta"
+    ? tamilSay(clean(text).replace(/Mr\.\s?Brain/g, "மிஸ்டர் பிரெயின்"))
+    : clean(text).replace(/Mr\.\s?Brain/g, "Mister Brain"))
     .replace(/([.!?।])\s+/g, "$1\u0001")
     .split("\u0001")
     .map(sentence => sentence.trim())

@@ -26,6 +26,44 @@ import { logout } from "../services/singerService";
 import "./SingerPayment.css";
 
 const PAYMENT_AMOUNT = 700;
+
+// Same UPI account as the QR code (public/payment-qr.jpeg). Change
+// both together if the receiving account ever changes.
+const UPI_ID = "geethauday2385-1@okaxis";
+const UPI_NAME = "Geetha Uday";
+
+const IS_IOS = typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+const IS_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+// The note shown with the payment in GPay - helps Admin match it
+const paymentNote = () => {
+    try {
+        const singer = JSON.parse(localStorage.getItem("beatsInfinitySinger") || "null");
+        const name = String(singer?.name || singer?.singer_name || "").trim().slice(0, 24);
+        const mobile = String(singer?.mobile || "").replace(/\D/g, "").slice(-4);
+        return ["Beats Infinity", name, mobile].filter(Boolean).join(" ");
+    }
+    catch {
+        return "Beats Infinity";
+    }
+};
+
+// Opens GPay with the UPI ID, name, amount and note filled in
+const upiQuery = amount => new URLSearchParams({
+    pa: UPI_ID,
+    pn: UPI_NAME,
+    am: String(amount),
+    cu: "INR",
+    tn: paymentNote()
+}).toString().replace(/\+/g, "%20").replace(/%40/g, "@");
+
+const gpayLink = amount => (IS_IOS
+    ? `gpay://upi/pay?${upiQuery(amount)}`
+    : `intent://pay?${upiQuery(amount)}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`);
+
+const anyUpiLink = amount => `upi://pay?${upiQuery(amount)}`;
 const DUET_COUNT = 6;
 
 // Selection items are tagged kind "duet" or "solo" by My Songs.
@@ -534,6 +572,24 @@ const SingerPayment = () => {
                                 className="payment-qr"
                             />
                         </div>
+
+                        {(IS_IOS || IS_ANDROID) && amountDue > 0 && (
+                            <div className="upi-apps">
+                                <span className="upi-or">or pay on this phone</span>
+                                <a className="gpay-button" href={gpayLink(amountDue)}>
+                                    <span className="gpay-mark" aria-hidden="true">G</span>
+                                    Pay ₹{amountDue} with GPay
+                                </a>
+                                {IS_ANDROID && (
+                                    <a className="upi-other" href={anyUpiLink(amountDue)}>
+                                        Other UPI app (PhonePe, Paytm…)
+                                    </a>
+                                )}
+                                <small>
+                                    Opens the app with the amount filled in. After paying, come back here and tap <b>I HAVE MADE THE PAYMENT</b>.
+                                </small>
+                            </div>
+                        )}
                     </div>
 
                     <div className="important-box">
@@ -547,7 +603,7 @@ const SingerPayment = () => {
                             </strong>
 
                             <p>
-                                Complete the payment using the QR code above.
+                                Complete the payment using the QR code{(IS_IOS || IS_ANDROID) ? " or the GPay button" : ""} above.
                             </p>
 
                             <p>

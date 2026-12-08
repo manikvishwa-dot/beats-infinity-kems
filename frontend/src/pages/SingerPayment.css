@@ -167,6 +167,78 @@
 
 .payment-qr { display: block; width: 100%; height: auto; border-radius: 10px; }
 
+/* ---------- pay on this phone (GPay / other UPI app) ---------- */
+.upi-apps {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(330px, 100%);
+    margin: 18px auto 0;
+}
+
+.upi-or {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    color: #8a889c;
+    font-size: 13px;
+}
+
+.upi-or::before,
+.upi-or::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #e3e1ec;
+}
+
+.gpay-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    border-radius: 999px;
+    background: #1f1f1f;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+.gpay-button:active { transform: scale(0.98); }
+
+.gpay-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #4285f4;
+    font-family: Arial, sans-serif;
+    font-weight: 800;
+}
+
+.upi-other {
+    color: #6d35cf;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.upi-apps small {
+    color: #77768a;
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: center;
+}
+
 .important-box {
     margin-top: 22px;
     display: flex;
