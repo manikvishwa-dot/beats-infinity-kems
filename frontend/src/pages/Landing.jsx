@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import InstallPwaButton from "../components/Hero/InstallPwaButton";
 import { getActiveEvent } from "../services/eventService";
 import { getJourneyEvents } from "../services/journeyService";
 import statistics from "../components/Statistics/statisticsData";
@@ -261,6 +262,11 @@ function Landing() {
                 <div className="bil-glow bil-glow-3" />
 
                 <div className="bil-hero-inner">
+
+                    {/* Install App (hides itself once installed) */}
+                    <div className="bil-install">
+                        <InstallPwaButton />
+                    </div>
 
                     <p className="bil-kicker">Chennai's live karaoke community · since 2023</p>
 

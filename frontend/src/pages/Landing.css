@@ -300,6 +300,23 @@
     color: var(--bil-muted);
 }
 
+/* Install App pill, restyled for the new home page */
+.bil-install .hero-install-wrap {
+    margin-bottom: 16px;
+}
+
+.bil-install .hero-install-btn {
+    background: rgba(255, 196, 0, 0.12) !important;
+    color: var(--bil-gold) !important;
+    border: 1px solid rgba(255, 196, 0, 0.45) !important;
+    padding: 7px 18px !important;
+    letter-spacing: 0.04em;
+}
+
+.bil-install .hero-install-btn:hover {
+    background: rgba(255, 196, 0, 0.22) !important;
+}
+
 .bil-hero-ctas {
     display: flex;
     flex-wrap: wrap;
