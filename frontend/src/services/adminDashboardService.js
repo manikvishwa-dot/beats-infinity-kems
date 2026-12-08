@@ -286,6 +286,25 @@ const setFinalRowCompleted = async (eventId, ref, completed) => {
 
 };
 
+// Event day: the whole "Up Next" queue, in order (saved at once)
+const setFinalQueue = async (eventId, refs) => {
+
+    const response = await fetch(
+        `${API_BASE_URL}/pairings/final/queue`,
+        {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                ...getAuthHeader()
+            },
+            body: JSON.stringify({ event_id: eventId, refs })
+        }
+    );
+
+    return handleResponse(response);
+
+};
+
 // Roll back the last save (one level)
 const getFinalListRollback = async eventId => {
 
@@ -514,6 +533,7 @@ export {
     getFinalListRollback,
     rollbackFinalPairingList,
     setFinalRowCompleted,
+    setFinalQueue,
     getPairingChangeLog,
     addEventSinger,
     registerEventSingers,

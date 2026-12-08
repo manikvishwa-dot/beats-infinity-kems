@@ -53,6 +53,51 @@ const isMissingProgressTable = error =>
 const PROGRESS_MIGRATION_MESSAGE =
     "Ticking songs as completed needs a one-time database update - run backend/migrations/2026-11-25_final_list_progress.sql in the Supabase SQL editor.";
 
+// "Up Next" queue (final_list_queue): saved rows lined up to be sung
+// next, in order. Table missing = the migration hasn't been run yet.
+const isMissingQueueTable = error =>
+    error?.code === "42P01" || error?.code === "PGRST205" ||
+    /final_list_queue/i.test(String(error?.message || ""));
+
+const QUEUE_MIGRATION_MESSAGE =
+    "The Up Next queue needs a one-time database update - run backend/migrations/2026-12-08_final_list_queue.sql in the Supabase SQL editor.";
+
+// Map of ref -> position (1, 2, ...), or null if the table is missing
+const loadQueue = async eventId => {
+
+    const { data, error } = await supabase
+        .from("final_list_queue")
+        .select("row_ref,position")
+        .eq("event_id", eventId)
+        .order("position", { ascending: true });
+
+    if (error) {
+        if (isMissingQueueTable(error)) return null;
+        throw error;
+    }
+
+    return new Map((data || []).map(row => [row.row_ref, row.position]));
+
+};
+
+// Take refs off the queue (a song sung, or gone from the list).
+// Never fails the caller: the queue is a helper, not the record.
+const dropFromQueue = async (eventId, refs) => {
+
+    if (!refs.length) return;
+
+    const { error } = await supabase
+        .from("final_list_queue")
+        .delete()
+        .eq("event_id", eventId)
+        .in("row_ref", refs);
+
+    if (error && !isMissingQueueTable(error)) {
+        console.error("FINAL LIST QUEUE DROP:", error);
+    }
+
+};
+
 // Set of refs ticked as completed, or null if the table is missing
 const loadCompletedRefs = async eventId => {
 
@@ -259,10 +304,19 @@ const getFinalList = async (req, res) => {
         const eventId = await resolveEventId(req.query.event_id);
         const event = await loadEvent(eventId);
 
-        const [{ rows, allSingers, eventSingerIds }, completedRefs] = await Promise.all([
+        const [{ rows, allSingers, eventSingerIds }, completedRefs, queue] = await Promise.all([
             loadFinalList(eventId),
-            loadCompletedRefs(eventId)
+            loadCompletedRefs(eventId),
+            loadQueue(eventId)
         ]);
+
+        // Queue order as 1, 2, 3 ... over rows still on the list and
+        // not yet sung (stale entries are skipped, not shown)
+        const queuedRefs = [...(queue || new Map()).entries()]
+            .sort((a, b) => a[1] - b[1])
+            .map(([ref]) => ref)
+            .filter(ref => rows.some(row => row.ref === ref) && !completedRefs?.has(ref));
+        const queuePosition = new Map(queuedRefs.map((ref, index) => [ref, index + 1]));
 
         return res.status(200).json({
             success: true,
@@ -274,10 +328,13 @@ const getFinalList = async (req, res) => {
                 female_singer_id: row.female_singer_id || "",
                 song_title: row.song_title,
                 movie: row.movie || "",
-                completed: Boolean(completedRefs?.has(row.ref))
+                completed: Boolean(completedRefs?.has(row.ref)),
+                queue_position: queuePosition.get(row.ref) || null
             })),
             // false = the "completed" migration hasn't been run
             completion_ready: completedRefs !== null,
+            // false = the "Up Next" queue migration hasn't been run
+            queue_ready: queue !== null,
             singers: allSingers.map(singer => ({
                 id: singer.id,
                 singer_name: singer.singer_name,
@@ -1154,6 +1211,8 @@ const applyFinalList = async ({ eventId, inputRows, admin, takeSnapshot = true }
 
         const log = [];
         const kept = new Set();
+        // [old ref, new ref] for edited rows - keeps their queue place
+        const movedRefs = [];
 
         for (const row of rows) {
 
@@ -1239,6 +1298,11 @@ const applyFinalList = async ({ eventId, inputRows, admin, takeSnapshot = true }
 
             }
 
+            const newRef = kind === "solo" ? `solo:${songId}` : `pairing:${pairingId}`;
+            if (orig && orig.ref !== newRef) {
+                movedRefs.push([orig.ref, newRef]);
+            }
+
             const after = describe(row);
 
             if (!orig) {
@@ -1290,6 +1354,18 @@ const applyFinalList = async ({ eventId, inputRows, admin, takeSnapshot = true }
                 });
             }
 
+        }
+
+        // An edited row keeps its place in the Up Next queue
+        for (const [oldRef, newRef] of movedRefs) {
+            const { error: queueError } = await supabase
+                .from("final_list_queue")
+                .update({ row_ref: newRef })
+                .eq("event_id", eventId)
+                .eq("row_ref", oldRef);
+            if (queueError && !isMissingQueueTable(queueError)) {
+                console.error("FINAL LIST QUEUE MOVE:", queueError);
+            }
         }
 
         // Walk-ins: Pending payment + songs in step with the list
@@ -1554,6 +1630,11 @@ const setRowCompleted = async (req, res) => {
             throw error;
         }
 
+        // Sung = no longer "up next"
+        if (completed) {
+            await dropFromQueue(eventId, [ref]);
+        }
+
         return res.status(200).json({ success: true, ref, completed });
 
     }
@@ -1565,6 +1646,98 @@ const setRowCompleted = async (req, res) => {
         return res.status(error.status || 500).json({
             success: false,
             message: error.status ? error.message : "Unable to update the song.",
+            error: error.message
+        });
+
+    }
+
+};
+
+// ==========================================================
+// PUT /api/v1/admin/pairings/final/queue
+// { event_id, refs: ["pairing:..." | "solo:...", ...] }
+//
+// Event day: the whole "Up Next" queue in order (first = next to
+// sing). Saved at once, separate from "Save final list". Refs not
+// on the saved list, or already sung, are left out.
+// ==========================================================
+
+const setFinalQueue = async (req, res) => {
+
+    try {
+
+        const eventId = await resolveEventId(req.body?.event_id);
+        await loadEvent(eventId);
+
+        if (!Array.isArray(req.body?.refs)) {
+            throw httpError(400, "refs must be a list.");
+        }
+
+        const requested = [...new Set(req.body.refs.map(cleanText).filter(Boolean))];
+
+        if (requested.length > 100) {
+            throw httpError(400, "The queue can hold at most 100 songs.");
+        }
+
+        const [{ byRef }, completedRefs] = await Promise.all([
+            loadFinalList(eventId),
+            loadCompletedRefs(eventId)
+        ]);
+
+        const missing = requested.filter(ref => !byRef.has(ref));
+        if (missing.length > 0) {
+            throw httpError(409, "A queued song isn't on the saved list any more - reload the page.");
+        }
+
+        const refs = requested.filter(ref => !completedRefs?.has(ref));
+        const queuedBy = req.admin?.full_name || req.admin?.username || null;
+
+        if (refs.length > 0) {
+            const { error } = await supabase
+                .from("final_list_queue")
+                .upsert(
+                    refs.map((ref, index) => ({
+                        event_id: eventId,
+                        row_ref: ref,
+                        position: index + 1,
+                        queued_by: queuedBy
+                    })),
+                    { onConflict: "event_id,row_ref" }
+                );
+            if (error) {
+                if (isMissingQueueTable(error)) throw httpError(503, QUEUE_MIGRATION_MESSAGE);
+                throw error;
+            }
+        }
+
+        // Everything not in the new queue comes off it
+        let clear = supabase
+            .from("final_list_queue")
+            .delete()
+            .eq("event_id", eventId);
+
+        if (refs.length > 0) {
+            clear = clear.not("row_ref", "in", `(${refs.map(ref => `"${ref}"`).join(",")})`);
+        }
+
+        const { error: clearError } = await clear;
+
+        if (clearError) {
+            if (isMissingQueueTable(clearError)) throw httpError(503, QUEUE_MIGRATION_MESSAGE);
+            throw clearError;
+        }
+
+        return res.status(200).json({ success: true, refs });
+
+    }
+
+    catch (error) {
+
+        console.error("SET FINAL QUEUE:", error);
+
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.status ? error.message : "Unable to update the Up Next queue.",
             error: error.message
         });
 
@@ -1622,6 +1795,7 @@ module.exports = {
     rollbackFinalList,
     getChangeLog,
     setRowCompleted,
+    setFinalQueue,
     addEventSinger,
     registerEventSingers
 };

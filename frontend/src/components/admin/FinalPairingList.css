@@ -978,3 +978,218 @@ select.final-input {
 .change-log-rollback b {
     color: #ffd54a;
 }
+
+/* ==========================================================
+   EVENT DAY - "Up Next" queue panel + Queue column
+   ========================================================== */
+
+.final-queue {
+    margin: 0 0 16px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(57, 135, 229, 0.08);
+    border: 1px solid rgba(57, 135, 229, 0.35);
+    text-align: left;
+}
+
+.final-queue-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+}
+
+.final-queue-head h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #ffffff;
+    font-size: 16px;
+}
+
+.final-queue-count {
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: rgba(57, 135, 229, 0.3);
+    font-size: 12px;
+}
+
+.final-queue-hint {
+    color: #9fb6d6;
+    font-size: 12.5px;
+}
+
+.final-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.final-queue-list li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #15151c;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.final-queue-list li.is-next {
+    border-color: rgba(57, 239, 121, 0.55);
+    box-shadow: inset 4px 0 0 #39EF79;
+}
+
+.final-queue-pos {
+    flex: none;
+    width: 52px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: #121218;
+    color: #ffffff;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+}
+
+.final-queue-pos option {
+    background: #121218;
+}
+
+.final-queue-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.final-queue-info b {
+    overflow: hidden;
+    color: #ffffff;
+    font-size: 14.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.final-queue-info small {
+    color: #8a8a98;
+    font-size: 12px;
+}
+
+.final-queue-info span {
+    color: #cfcfd8;
+    font-size: 13px;
+}
+
+.final-queue-next {
+    flex: none;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(57, 239, 121, 0.15);
+    color: #39EF79;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.final-queue-btns {
+    display: flex;
+    flex: none;
+    gap: 6px;
+}
+
+.final-queue-btns button {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e0e0e8;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.final-queue-btns button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.final-queue-btns button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.final-queue-btns button.sung {
+    border-color: rgba(57, 239, 121, 0.5);
+    color: #39EF79;
+}
+
+.final-queue-btns button.remove:hover:not(:disabled) {
+    border-color: rgba(255, 107, 107, 0.5);
+    background: rgba(255, 107, 107, 0.15);
+    color: #ff6b6b;
+}
+
+.final-col-queue {
+    width: 88px;
+    text-align: center !important;
+}
+
+.final-queue-btn {
+    padding: 5px 10px;
+    border-radius: 9px;
+    border: 1px dashed rgba(57, 135, 229, 0.6);
+    background: transparent;
+    color: #8fb8ec;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.final-queue-btn:hover:not(:disabled) {
+    background: rgba(57, 135, 229, 0.15);
+}
+
+.final-queue-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.final-queue-btn.is-queued {
+    min-width: 44px;
+    border-style: solid;
+    background: #3987e5;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.final-queue-btn.is-queued:hover:not(:disabled) {
+    background: #ff6b6b;
+    border-color: #ff6b6b;
+}
+
+@media (max-width: 640px) {
+    .final-queue-list li {
+        flex-wrap: wrap;
+    }
+
+    .final-queue-info {
+        flex-basis: calc(100% - 70px);
+    }
+
+    .final-queue-btns {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}

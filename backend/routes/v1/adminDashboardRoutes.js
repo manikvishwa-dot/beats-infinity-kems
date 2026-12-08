@@ -23,6 +23,7 @@ const {
     getChangeLog,
     addEventSinger,
     setRowCompleted,
+    setFinalQueue,
     registerEventSingers
 } = require("../../controllers/v1/finalPairingController");
 
@@ -167,6 +168,13 @@ router.put(
     "/pairings/final/completed",
     requireAdmin,
     setRowCompleted
+);
+
+// Event day: the "Up Next" queue, in order (saved at once)
+router.put(
+    "/pairings/final/queue",
+    requireAdmin,
+    setFinalQueue
 );
 
 // Register several singers at once (names from an uploaded list)

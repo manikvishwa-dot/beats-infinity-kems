@@ -8,6 +8,7 @@ import {
     getFinalPairingList,
     registerEventSingers,
     saveFinalPairingList,
+    setFinalQueue,
     setFinalRowCompleted
 } from "../../services/adminDashboardService";
 
@@ -112,6 +113,12 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
     const [onlyRemaining, setOnlyRemaining] = useState(false);
     const [togglingRef, setTogglingRef] = useState("");
 
+    // Event day: "Up Next" queue - saved refs in singing order.
+    // Saved at once, separate from "Save final list".
+    const [queue, setQueue] = useState([]);
+    const [queueReady, setQueueReady] = useState(true);
+    const [queueSaving, setQueueSaving] = useState(false);
+
     const applyResult = useCallback(result => {
 
         const loaded = (result.rows || []).map(withKey);
@@ -122,6 +129,13 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
         setSingers(result.singers || []);
         setEventName(result.event_name || "");
         setCompletionReady(result.completion_ready !== false);
+        setQueueReady(result.queue_ready !== false);
+        setQueue(
+            (result.rows || [])
+                .filter(row => row.queue_position)
+                .sort((a, b) => a.queue_position - b.queue_position)
+                .map(row => row.ref)
+        );
 
     }, []);
 
@@ -474,7 +488,11 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
             current.map(item => item.ref === row.ref ? { ...item, completed: value } : item)
         );
 
+        // Sung = off the queue (the backend does the same)
+        const queueBefore = queue;
+
         setTick(completed);
+        if (completed) setQueue(current => current.filter(ref => ref !== row.ref));
         setTogglingRef(row.ref);
         setError("");
 
@@ -483,12 +501,59 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
         }
         catch (requestError) {
             setTick(!completed);
+            setQueue(queueBefore);
             setError(requestError.message || "Unable to update the song.");
         }
         finally {
             setTogglingRef("");
         }
 
+    };
+
+    // ------------------------------------------------------
+    // UP NEXT QUEUE - every change saves the whole order at once;
+    // on failure the previous order is put back.
+    // ------------------------------------------------------
+
+    const savedByRef = new Map(serverRows.map(row => [row.ref, row]));
+
+    const saveQueue = async next => {
+
+        const before = queue;
+
+        setQueue(next);
+        setQueueSaving(true);
+        setError("");
+
+        try {
+            await setFinalQueue(eventId, next);
+        }
+        catch (requestError) {
+            setQueue(before);
+            setError(requestError.message || "Unable to update the Up Next queue.");
+        }
+        finally {
+            setQueueSaving(false);
+        }
+
+    };
+
+    const addToQueue = ref => saveQueue([...queue.filter(item => item !== ref), ref]);
+
+    const removeFromQueue = ref => saveQueue(queue.filter(item => item !== ref));
+
+    // Move a queued song to a place (0-based)
+    const moveInQueue = (ref, toIndex) => {
+        const rest = queue.filter(item => item !== ref);
+        const target = Math.max(0, Math.min(rest.length, toIndex));
+        saveQueue([...rest.slice(0, target), ref, ...rest.slice(target)]);
+    };
+
+    const singersText = row => {
+        const names = [row.male_singer_id, row.female_singer_id]
+            .filter(Boolean)
+            .map(id => nameById.get(id) || "Unknown");
+        return names.length === 1 ? `${names[0]} (Solo)` : names.join(" & ");
     };
 
     if (loading) {
@@ -510,6 +575,96 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                 </div>
             </div>
 
+            {error && <div className="pairing-error">⚠️ {error}</div>}
+            {success && <div className="pairing-success">✅ {success}</div>}
+
+            {!queueReady && (
+                <div className="pairing-error">
+                    ⚠️ The Up Next queue needs a one-time database update - run
+                    {" "}<b>backend/migrations/2026-12-08_final_list_queue.sql</b> in the Supabase SQL editor.
+                </div>
+            )}
+
+            {queueReady && savedCount > 0 && (
+                <section className="final-queue" aria-label="Up next">
+                    <header className="final-queue-head">
+                        <h3>🎤 Up Next <span className="final-queue-count">{queue.length}</span></h3>
+                        <span className="final-queue-hint">
+                            {queue.length === 0
+                                ? "Click Queue on any row below to line up the next songs."
+                                : "Change a number or use ▲ ▼ to reorder. Ticking a song Completed takes it off the queue."}
+                            {queueSaving && <em> · Saving…</em>}
+                        </span>
+                    </header>
+
+                    {queue.length > 0 && (
+                        <ol className="final-queue-list">
+                            {queue.map((ref, index) => {
+                                const row = savedByRef.get(ref);
+                                const listRow = rows.find(item => item.ref === ref);
+                                if (!row) return null;
+                                return (
+                                    <li key={ref} className={index === 0 ? "is-next" : ""}>
+                                        <select
+                                            className="final-queue-pos"
+                                            value={index}
+                                            onChange={event => moveInQueue(ref, Number(event.target.value))}
+                                            disabled={queueSaving}
+                                            aria-label={`Queue position for ${row.song_title}`}
+                                            title="Change the number to move this song"
+                                        >
+                                            {queue.map((_, position) => (
+                                                <option key={position} value={position}>{position + 1}</option>
+                                            ))}
+                                        </select>
+
+                                        <div className="final-queue-info">
+                                            <b>{row.song_title}</b>
+                                            {row.movie && <small>{row.movie}</small>}
+                                            <span>{singersText(row)}</span>
+                                        </div>
+
+                                        {index === 0 && <span className="final-queue-next">Next</span>}
+
+                                        <div className="final-queue-btns">
+                                            <button
+                                                type="button"
+                                                onClick={() => moveInQueue(ref, index - 1)}
+                                                disabled={queueSaving || index === 0}
+                                                title="Move up"
+                                                aria-label={`Move ${row.song_title} up`}
+                                            >▲</button>
+                                            <button
+                                                type="button"
+                                                onClick={() => moveInQueue(ref, index + 1)}
+                                                disabled={queueSaving || index === queue.length - 1}
+                                                title="Move down"
+                                                aria-label={`Move ${row.song_title} down`}
+                                            >▼</button>
+                                            <button
+                                                type="button"
+                                                className="sung"
+                                                onClick={() => listRow && toggleCompleted(listRow, true)}
+                                                disabled={!listRow || !completionReady || togglingRef === ref}
+                                                title="Mark as sung - ticks Completed and takes it off the queue"
+                                            >✓ Sung</button>
+                                            <button
+                                                type="button"
+                                                className="remove"
+                                                onClick={() => removeFromQueue(ref)}
+                                                disabled={queueSaving}
+                                                title="Take off the queue (stays on the list)"
+                                                aria-label={`Take ${row.song_title} off the queue`}
+                                            >✕</button>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    )}
+                </section>
+            )}
+
             <ExcelToolbar
                 columns={EXCEL_COLUMNS}
                 rows={excelRows}
@@ -517,9 +672,6 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                 onImportRows={handleImportRows}
                 hint="Export, edit in Excel and upload to replace the whole list on screen - nothing is saved until you click Save final list. Saved a wrong list? Use Roll back last save on the Change Log tab."
             />
-
-            {error && <div className="pairing-error">⚠️ {error}</div>}
-            {success && <div className="pairing-success">✅ {success}</div>}
 
             {!completionReady && (
                 <div className="pairing-error">
@@ -554,6 +706,7 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                         <tr>
                             <th className="final-col-num">#</th>
                             <th className="final-col-done">Completed</th>
+                            <th className="final-col-queue">Queue</th>
                             <th>Male Singer</th>
                             <th>Female Singer</th>
                             <th>Song</th>
@@ -565,7 +718,7 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                     <tbody>
                         {rows.length === 0 && (
                             <tr>
-                                <td colSpan={7} className="final-empty">
+                                <td colSpan={8} className="final-empty">
                                     No pairings yet - click <b>+ Add row</b> or approve pairings on the Review tab.
                                 </td>
                             </tr>
@@ -608,6 +761,41 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                             />
                                             <span aria-hidden="true">✓</span>
                                         </label>
+                                    </td>
+                                    <td className="final-col-queue">
+                                        {(() => {
+                                            const position = row.ref ? queue.indexOf(row.ref) : -1;
+                                            if (position >= 0) {
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        className="final-queue-btn is-queued"
+                                                        onClick={() => removeFromQueue(row.ref)}
+                                                        disabled={queueSaving}
+                                                        title="In the Up Next queue - click to take it off"
+                                                        aria-label={`Row ${index + 1} is number ${position + 1} in the queue - take off`}
+                                                    >
+                                                        #{position + 1}
+                                                    </button>
+                                                );
+                                            }
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    className="final-queue-btn"
+                                                    onClick={() => addToQueue(row.ref)}
+                                                    disabled={!row.ref || row.completed || !queueReady || queueSaving}
+                                                    title={
+                                                        !row.ref ? "Save the list first"
+                                                            : row.completed ? "Already sung"
+                                                                : "Add to the Up Next queue"
+                                                    }
+                                                    aria-label={`Queue row ${index + 1}`}
+                                                >
+                                                    + Queue
+                                                </button>
+                                            );
+                                        })()}
                                     </td>
                                     <td>
                                         <SingerSelect
