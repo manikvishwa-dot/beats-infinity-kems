@@ -157,15 +157,15 @@ export const topicById = id => TOPICS.find(topic => topic.id === id);
 const FALLBACKS = [
     {
         en: "Hmm, that one's not in my notes yet 🤔 Shall I ask the team for you? They'll reply on WhatsApp.",
-        ta: "ம்ம், இது என் குறிப்புகள்ல இன்னும் இல்லை 🤔 டீமிடம் கேட்டு சொல்லட்டுமா? அவங்க WhatsApp-ல பதில் சொல்வாங்க."
+        ta: "ம்ம், இது பத்தி எனக்கு இன்னும் தெரியல 🤔 Team-கிட்ட கேட்டு சொல்லட்டுமா? அவங்க WhatsApp-ல பதில் சொல்லுவாங்க."
     },
     {
         en: "I don't want to guess on this one 😅 Want me to pass it to the team? They'll WhatsApp you.",
-        ta: "இதுல ஊகிச்சு சொல்ல விரும்பலை 😅 டீமுக்கு அனுப்பட்டுமா? அவங்க WhatsApp பண்ணுவாங்க."
+        ta: "இதுல சும்மா guess பண்ணி சொல்ல விரும்பல 😅 Team-க்கு அனுப்பட்டுமா? அவங்க WhatsApp பண்ணுவாங்க."
     },
     {
         en: "Good one - but I'm not sure about it. I can send it to the team and they'll get back to you on WhatsApp 📲",
-        ta: "நல்ல கேள்வி - ஆனா எனக்கு உறுதியா தெரியலை. டீமுக்கு அனுப்பினா WhatsApp-ல பதில் சொல்வாங்க 📲"
+        ta: "நல்ல கேள்வி - ஆனா எனக்கு sure-ஆ தெரியல. Team-க்கு அனுப்புனா WhatsApp-ல பதில் சொல்லுவாங்க 📲"
     }
 ];
 

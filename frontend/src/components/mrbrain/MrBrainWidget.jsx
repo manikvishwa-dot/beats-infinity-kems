@@ -6,7 +6,7 @@ import { getActiveEvent } from "../../services/eventService";
 import { answerFor, detectLang, fallbackText, findTopic, topicById } from "./brainMatch.js";
 import { CHIP_LABELS, CONTACT, STARTERS } from "./brainKnowledge.js";
 import BrainAvatar from "./BrainAvatar";
-import { IS_IOS, hasVoiceFor, listen, speak, stopSpeaking, unlockSpeech, voiceSupport } from "./brainVoice.js";
+import { IS_IOS, currentVoiceName, hasVoiceFor, listen, nextVoice, speak, stopSpeaking, unlockSpeech, voiceCount, voiceSupport } from "./brainVoice.js";
 
 import "./MrBrain.css";
 
@@ -62,44 +62,44 @@ const UI = {
         tapToZoom: "Tap to enlarge"
     },
     ta: {
-        subtitle: "உங்க Beats Infinity நண்பன்",
-        placeholder: "எதுவானாலும் கேளுங்க…",
-        listening: "கேட்டுக்கிட்டு இருக்கேன்… பேசுங்க",
-        send: "அனுப்பு",
-        askTeam: "சரி, டீமிடம் கேளு",
-        rephrase: "வேற மாதிரி கேட்கிறேன்",
-        maybe: "இதைக் கேட்கிறீங்களா:",
-        name: "உங்க பெயர்",
-        mobile: "WhatsApp நம்பர் (10 இலக்கம்)",
+        subtitle: "உங்க Beats Infinity friend",
+        placeholder: "என்ன வேணும்னாலும் கேளுங்க…",
+        listening: "கேட்டுட்டு இருக்கேன்… பேசுங்க",
+        send: "Send",
+        askTeam: "சரி, team-கிட்ட கேளுங்க",
+        rephrase: "வேற மாதிரி கேக்குறேன்",
+        maybe: "இதை தான் கேக்குறீங்களா?",
+        name: "உங்க பேர்",
+        mobile: "WhatsApp number (10 digit)",
         question: "உங்க கேள்வி",
-        sendTeam: "டீமுக்கு அனுப்பு",
-        sending: "அனுப்புகிறேன்…",
+        sendTeam: "Team-க்கு அனுப்புங்க",
+        sending: "அனுப்பிட்டு இருக்கேன்…",
         cancel: "வேண்டாம்",
-        sent: (mobile) => `முடிஞ்சது! ✅ டீமுக்கு அனுப்பிட்டேன் - ${mobile}-க்கு சீக்கிரம் WhatsApp பண்ணுவாங்க.`,
-        voiceOn: "குரல் பதில் ஆன்",
-        voiceOff: "குரல் பதில் ஆஃப்",
-        noTamilVoice: "இந்த போன்ல தமிழ் குரல் நிறுவப்படலை, அதனால தமிழை எழுத்தா மட்டும் காட்டுவேன். (Android: Settings → Text-to-speech → Tamil நிறுவுங்க.)",
-        noMic: "இந்த browser-ல குரல் டைப்பிங் இல்லை - Chrome-ல முயற்சி பண்ணுங்க.",
-        micState: { starting: "மைக் தயாராகிறது…", listening: "கேட்கிறேன்… இப்போ பேசுங்க" },
-        micDone: "முடிந்தது",
+        sent: (mobile) => `Done! ✅ Team-க்கு அனுப்பிட்டேன் - ${mobile}-க்கு சீக்கிரம் WhatsApp பண்ணுவாங்க.`,
+        voiceOn: "Voice பதில் ON",
+        voiceOff: "Voice பதில் OFF",
+        noTamilVoice: "இந்த phone-ல Tamil voice இல்ல, அதனால Tamil பதிலை எழுத்தா மட்டும் காட்டுறேன். (Phone Settings › Text-to-speech-ல Tamil voice download பண்ணிக்கலாம்.)",
+        noMic: "இந்த browser-ல voice typing வேலை செய்யாது - Chrome-ல try பண்ணுங்க.",
+        micState: { starting: "Mic ready ஆகுது…", listening: "கேக்குறேன்… இப்போ பேசுங்க" },
+        micDone: "முடிஞ்சது",
         micErr: {
-            inapp: "இந்த app-க்குள்ள குரல் வேலை செய்யாது. beatsinfinity.online-ஐ Chrome அல்லது Safari-ல திறங்க - அல்லது கீபோர்டுல உள்ள 🎤 அழுத்தி பேசுங்க.",
-            none: "இந்த browser-ல குரல் டைப்பிங் இல்லை. போன் கீபோர்டுல உள்ள 🎤 அழுத்தி பேசுங்க - அதே மாதிரி வேலை செய்யும்.",
-            blockedIos: "மைக் அனுமதி இல்லை. iPhone-ல: Settings › Safari › Microphone › Allow, அப்புறம் Settings › Siri › \"Siri & Dictation\" ON பண்ணுங்க. அல்லது கீபோர்டு 🎤 பயன்படுத்துங்க.",
-            blocked: "மைக் அனுமதி இல்லை. website முகவரி பக்கத்துல உள்ள 🔒 › Permissions › Microphone Allow பண்ணிட்டு மறுபடி முயற்சி பண்ணுங்க. அல்லது கீபோர்டு 🎤.",
-            "audio-capture": "மைக் கிடைக்கலை - வேற app பயன்படுத்துதோ? call / voice note மூடிட்டு மறுபடி முயற்சி பண்ணுங்க.",
-            network: "குரல் டைப்பிங்குக்கு இன்டர்நெட் வேணும். connection பாருங்க.",
-            "language-not-supported": "இந்த போன்ல தமிழ் குரல் டைப்பிங் இல்லை. கீபோர்டுல உள்ள 🎤 பயன்படுத்துங்க.",
-            failed: "மைக் ஆரம்பிக்கலை. மறுபடி 🎤 அழுத்துங்க - அல்லது கீபோர்டு 🎤.",
-            nothing: "எதுவும் கேட்கலை 🙂 🎤 அழுத்தி கொஞ்சம் பக்கத்துல பேசுங்க."
+            inapp: "இந்த app-க்குள்ள voice வேலை செய்யாது. beatsinfinity.online-ஐ Chrome இல்லனா Safari-ல open பண்ணுங்க - இல்லனா keyboard-ல இருக்குற 🎤 தட்டி பேசுங்க.",
+            none: "இந்த browser-ல voice typing இல்ல. Phone keyboard-ல இருக்குற 🎤 தட்டி பேசுங்க - அதே மாதிரி தான் வேலை செய்யும்.",
+            blockedIos: "Mic-க்கு permission இல்ல. iPhone-ல: Settings › Safari › Microphone › Allow, அப்புறம் Settings › Siri › \"Siri & Dictation\" ON பண்ணுங்க. இல்லனா keyboard 🎤 use பண்ணுங்க.",
+            blocked: "Mic-க்கு permission இல்ல. Website address பக்கத்துல இருக்குற 🔒 › Permissions › Microphone Allow பண்ணிட்டு திரும்ப try பண்ணுங்க. இல்லனா keyboard 🎤.",
+            "audio-capture": "Mic கிடைக்கல - வேற app use பண்ணுதோ? Call / voice note close பண்ணிட்டு திரும்ப try பண்ணுங்க.",
+            network: "Voice typing-க்கு internet வேணும். Connection-ஐ ஒரு தடவை பாருங்க.",
+            "language-not-supported": "இந்த phone-ல Tamil voice typing இல்ல. Keyboard-ல இருக்குற 🎤 use பண்ணுங்க.",
+            failed: "Mic start ஆகல. திரும்ப 🎤 தட்டுங்க - இல்லனா keyboard 🎤.",
+            nothing: "ஒண்ணும் கேக்கல 🙂 🎤 தட்டி கொஞ்சம் கிட்ட வெச்சு பேசுங்க."
         },
-        teaser: "வணக்கம்! நான் மிஸ்டர் பிரெயின் 👋 சேர்வது, பாடல், பணம் - உதவி வேணுமா?",
-        open: "மிஸ்டர் பிரெயினிடம் கேளுங்க",
-        close: "மூடு",
-        speakThis: "சத்தமா படி",
+        teaser: "வணக்கம்! நான் Mr.Brain 👋 Join, songs, payment - ஏதாவது help வேணுமா?",
+        open: "Mr.Brain-கிட்ட கேளுங்க",
+        close: "Close",
+        speakThis: "படிச்சு காட்டு",
         flip: "English",
-        restart: "புதிதாக தொடங்கு",
-        tapToZoom: "பெரிதாக்க தொடுங்க"
+        restart: "புதுசா ஆரம்பி",
+        tapToZoom: "பெருசா பாக்க தட்டுங்க"
     }
 };
 
@@ -166,6 +166,10 @@ function MrBrainWidget() {
     const [voiceDraft, setVoiceDraft] = useState(false);
     // id of the message being read aloud (shows "Speaking... Stop")
     const [speakingId, setSpeakingId] = useState("");
+    // what is being read aloud, so "Change voice" can replay it
+    const lastSpoken = useRef(null);
+    const [voiceName, setVoiceName] = useState("");
+    const [voiceChoices, setVoiceChoices] = useState(0);
     const [event, setEvent] = useState(null);
     const [zoom, setZoom] = useState(null);
     const [teaser, setTeaser] = useState(false);
@@ -232,11 +236,21 @@ function MrBrainWidget() {
             }
             return;
         }
+        lastSpoken.current = { text, messageLang, id };
+        setVoiceName(currentVoiceName(messageLang));
+        setVoiceChoices(voiceCount(messageLang));
         speak(text, messageLang, {
             onStart: () => setSpeakingId(id || "speaking"),
             onEnd: () => setSpeakingId(current => (current === (id || "speaking") ? "" : current))
         });
     }, []);
+
+    const changeVoice = () => {
+        const last = lastSpoken.current;
+        if (!last) return;
+        nextVoice(last.messageLang);
+        say(last.text, last.messageLang, last.id);
+    };
 
     const stopTalking = () => {
         stopSpeaking();
@@ -698,7 +712,15 @@ function MrBrainWidget() {
                     {speakingId && !listening && (
                         <div className="mrb-speaking" role="status">
                             <span className="mrb-bars" aria-hidden="true"><i /><i /><i /><i /></span>
-                            {lang === "ta" ? "மிஸ்டர் பிரெயின் பேசுகிறார்…" : "Mr.Brain is speaking…"}
+                            <span className="mrb-speaking-text">
+                                {lang === "ta" ? "Mr.Brain பேசுறார்…" : "Mr.Brain is speaking…"}
+                                {voiceName && <small>{voiceName}</small>}
+                            </span>
+                            {voiceChoices > 1 && (
+                                <button type="button" className="mrb-voice-change" onClick={changeVoice}>
+                                    🔄 {lang === "ta" ? "வேற குரல்" : "Change voice"}
+                                </button>
+                            )}
                             <button type="button" onClick={stopTalking}>■ {lang === "ta" ? "நிறுத்து" : "Stop"}</button>
                         </div>
                     )}

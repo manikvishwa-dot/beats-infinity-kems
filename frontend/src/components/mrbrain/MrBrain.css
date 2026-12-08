@@ -735,7 +735,7 @@
 .mrb-listening-stop,
 .mrb-speaking button {
     flex: none;
-    padding: 7px 14px;
+    padding: 7px 12px;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(255, 255, 255, 0.06);
@@ -761,8 +761,24 @@
     font-size: 12.5px;
 }
 
-.mrb-speaking button {
-    margin-left: auto;
+.mrb-speaking-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin-right: auto;
+}
+
+.mrb-speaking-text small {
+    overflow: hidden;
+    color: var(--mrb-muted);
+    font-size: 10.5px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.mrb-speaking .mrb-voice-change {
+    border-color: rgba(34, 211, 238, 0.45);
+    color: #cffafe;
 }
 
 .mrb-bars {

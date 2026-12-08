@@ -13,22 +13,26 @@ const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
 
 const LANG_CODE = { en: "en-IN", ta: "ta-IN" };
 
-// Crisp and clear first: natural / network voices beat the old
-// built-in ones (e.g. Windows "Microsoft Ravi" sounds shaky and
-// robotic). Among equally good voices: Indian English, then male.
-const NATURAL = /natural|neural|online|google|enhanced|premium|siri|wavenet/i;
-const ROBOTIC = /espeak|compact|eloquence|desktop/i;
-const FEMALE_NAME = /female|woman|zira|heera|veena|neerja|sonia|aria|jenny|samantha|karen|moira|tessa|priya|kajal|swara|pallavi|vani|kalpana/i;
-const MALE_NAME = /\bmale\b|ravi|prabhat|hemant|madhur|rishi|david|mark|george|daniel|guy|ryan|valluvar|aarav|kunal/i;
-const isMale = voice => !FEMALE_NAME.test(voice.name) && MALE_NAME.test(voice.name);
+// Crisp and clear first. Phones ship joke / old voices too (iPhone
+// "Grandpa", "Eddy", "Bubbles"..., Windows "Microsoft Ravi") - those
+// sound shaky, like an old man, so they are never picked.
+const JOKE_OR_OLD = /grandpa|grandma|eddy|flo\b|reed|rocko|sandy|shelley|albert|bad news|good news|bahh|bells|boing|bubbles|cellos|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|princess|deranged|hysterical|pipe organ|espeak|eloquence|compact|microsoft (ravi|heera|hemant|kalpana|valluvar)\b(?!.*(online|natural))/i;
+// Known crisp voices, best first
+const CRISP = [
+    /online \(natural\).*india|neerja|prabhat|aarav|ananya|kavya|kunal|rehaan|aashi|pallavi online|valluvar online/i, // Edge / Windows natural
+    /google.*(india|हिन्दी)|en-in-x|ta-in-x|tamil india/i,                                                             // Google (Android / Chrome)
+    /rishi|veena|isha|natural|neural|premium|enhanced|siri/i,                                                       // iPhone / Mac good voices
+    /google/i
+];
 
 const voiceScore = (voice, lang) => {
+    const name = voice.name || "";
+    if (JOKE_OR_OLD.test(name)) return -100;
     let score = 0;
-    if (NATURAL.test(voice.name)) score += 6;
+    const tier = CRISP.findIndex(pattern => pattern.test(name));
+    if (tier >= 0) score += 20 - tier * 4;
     if (voice.localService === false) score += 2;
-    if (ROBOTIC.test(voice.name)) score -= 6;
-    if (lang === "en" && /en-in/i.test(String(voice.lang).replace("_", "-"))) score += 3;
-    if (isMale(voice)) score += 1;
+    if (lang === "en" && /en-in/i.test(String(voice.lang).replace("_", "-"))) score += 5;
     return score;
 };
 
@@ -52,11 +56,43 @@ export const hasVoiceFor = lang => {
     return voicesFor("ta").length > 0;
 };
 
-const pickVoice = lang => {
-    const list = voicesFor(lang);
-    if (list.length === 0) return null;
-    return [...list].sort((x, y) => voiceScore(y, lang) - voiceScore(x, lang))[0];
+// Good voices for a language, best first (joke / old ones left out
+// unless nothing else exists)
+export const voiceList = lang => {
+    const all = voicesFor(lang);
+    const sorted = [...all].sort((x, y) => voiceScore(y, lang) - voiceScore(x, lang));
+    const good = sorted.filter(voice => voiceScore(voice, lang) > -100);
+    return good.length > 0 ? good : sorted;
 };
+
+const VOICE_KEY = lang => `mrbVoiceName_${lang}`;
+
+const pickVoice = lang => {
+    const list = voiceList(lang);
+    if (list.length === 0) return null;
+    let saved = "";
+    try { saved = localStorage.getItem(VOICE_KEY(lang)) || ""; } catch { /* private mode */ }
+    return list.find(voice => voice.name === saved) || list[0];
+};
+
+// Short, friendly voice name for the "Change voice" button
+export const currentVoiceName = lang => {
+    const voice = pickVoice(lang);
+    if (!voice) return "";
+    return voice.name.replace(/^(Microsoft|Google)\s+/i, "").replace(/\s*[-(].*$/, "").trim() || voice.name;
+};
+
+// Switch to the next good voice and remember it
+export const nextVoice = lang => {
+    const list = voiceList(lang);
+    if (list.length < 2) return currentVoiceName(lang);
+    const current = pickVoice(lang);
+    const next = list[(list.indexOf(current) + 1) % list.length];
+    try { localStorage.setItem(VOICE_KEY(lang), next.name); } catch { /* private mode */ }
+    return currentVoiceName(lang);
+};
+
+export const voiceCount = lang => voiceList(lang).length;
 
 // Read like a person: no markdown, no emoji, "1️⃣" -> "1."
 const clean = text => String(text || "")
@@ -119,7 +155,8 @@ export const speak = (text, lang = "en", { onStart, onEnd } = {}) => {
             const utterance = new SpeechSynthesisUtterance(part);
             if (voice) utterance.voice = voice;
             utterance.lang = voice?.lang || LANG_CODE[lang] || "en-IN";
-            utterance.rate = 1;
+            // a touch brisker for English; Tamil at natural pace
+            utterance.rate = lang === "ta" ? 1 : 1.08;
             utterance.pitch = 1;
             utterance.volume = 1;
             if (index === 0) utterance.onstart = () => onStart?.();
