@@ -3,10 +3,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { API_V1_URL } from "../../config/api";
 import { getActiveEvent } from "../../services/eventService";
-import { answerFor, fallbackText, findTopic, isTamil, topicById } from "./brainMatch.js";
+import { answerFor, detectLang, fallbackText, findTopic, topicById } from "./brainMatch.js";
 import { CHIP_LABELS, CONTACT, STARTERS } from "./brainKnowledge.js";
 import BrainAvatar from "./BrainAvatar";
-import { canListen, hasVoiceFor, listen, speak, stopSpeaking } from "./brainVoice.js";
+import { canListen, hasVoiceFor, listen, speak, stopSpeaking, unlockSpeech } from "./brainVoice.js";
 
 import "./MrBrain.css";
 
@@ -133,6 +133,10 @@ function MrBrainWidget() {
     const [typing, setTyping] = useState(false);
     const [input, setInput] = useState("");
     const [listening, setListening] = useState(false);
+    // what the singer is saying, shown live while listening
+    const [liveText, setLiveText] = useState("");
+    // id of the message being read aloud (shows "Speaking... Stop")
+    const [speakingId, setSpeakingId] = useState("");
     const [event, setEvent] = useState(null);
     const [zoom, setZoom] = useState(null);
     const [teaser, setTeaser] = useState(false);
@@ -141,6 +145,8 @@ function MrBrainWidget() {
     const listRef = useRef(null);
     const inputRef = useRef(null);
     const stopListening = useRef(null);
+    // the text box was filled by voice -> answer by voice too
+    const voiceDraft = useRef(false);
     const eventLoaded = useRef(false);
     const tamilVoiceWarned = useRef(false);
 
@@ -191,7 +197,7 @@ function MrBrainWidget() {
         if (list) list.scrollTop = list.scrollHeight;
     }, [messages, typing, open]);
 
-    const say = useCallback((text, messageLang) => {
+    const say = useCallback((text, messageLang, id = "") => {
         if (messageLang === "ta" && !hasVoiceFor("ta")) {
             if (!tamilVoiceWarned.current) {
                 tamilVoiceWarned.current = true;
@@ -199,23 +205,33 @@ function MrBrainWidget() {
             }
             return;
         }
-        speak(text, messageLang);
+        speak(text, messageLang, {
+            onStart: () => setSpeakingId(id || "speaking"),
+            onEnd: () => setSpeakingId(current => (current === (id || "speaking") ? "" : current))
+        });
     }, []);
 
-    const pushBrain = useCallback((message, { speakIt } = {}) => {
+    const stopTalking = () => {
+        stopSpeaking();
+        setSpeakingId("");
+    };
+
+    const pushBrain = useCallback((message, { speakIt, quick } = {}) => {
         setTyping(true);
         const length = (message.text?.en || "").length;
-        const delay = Math.min(1400, 450 + length * 4);
+        // Voice questions get a quick reply, like a real conversation
+        const delay = quick ? 350 : Math.min(1400, 450 + length * 4);
         setTimeout(() => {
+            const id = newId();
             setTyping(false);
-            setMessages(current => [...current, { id: newId(), from: "bot", ...message }]);
-            if (speakIt && message.text) say(message.text[message.lang], message.lang);
+            setMessages(current => [...current, { id, from: "bot", ...message }]);
+            if (speakIt && message.text) say(message.text[message.lang], message.lang, id);
         }, delay);
     }, [say]);
 
     const ctx = useMemo(() => ({ event, singer }), [event, singer]);
 
-    const replyToTopic = useCallback((topic, replyLang, { speakIt, runnerUp } = {}) => {
+    const replyToTopic = useCallback((topic, replyLang, { speakIt, runnerUp, quick } = {}) => {
         const next = [...(topic.next || [])];
         if (runnerUp && !next.includes(runnerUp.id)) next.unshift(runnerUp.id);
         pushBrain({
@@ -226,7 +242,7 @@ function MrBrainWidget() {
             shots: topic.shots || [],
             go: topic.go || [],
             next: next.slice(0, 3)
-        }, { speakIt });
+        }, { speakIt, quick });
     }, [ctx, pushBrain]);
 
     // ---------- asking ----------
@@ -235,19 +251,22 @@ function MrBrainWidget() {
         const question = String(raw || "").trim();
         if (!question) return;
 
-        // Typing in Tamil switches Mr.Brain to Tamil
-        const replyLang = isTamil(question) ? "ta" : lang;
+        // Tamil question -> Tamil answer, English question -> English
+        const replyLang = detectLang(question);
         if (replyLang !== lang) setLang(replyLang);
 
-        setMessages(current => [...current, { id: newId(), from: "me", text: question }]);
+        setMessages(current => [...current, { id: newId(), from: "me", text: question, voice: byVoice }]);
         setInput("");
+        setLiveText("");
         setZoom(null);
+        stopTalking();
 
         const speakIt = voiceOn || byVoice;
+        const quick = byVoice;
         const { topic, runnerUp, alternatives } = findTopic(question);
 
         if (topic) {
-            replyToTopic(topic, replyLang, { speakIt, runnerUp });
+            replyToTopic(topic, replyLang, { speakIt, runnerUp, quick });
             return;
         }
 
@@ -257,7 +276,7 @@ function MrBrainWidget() {
             lang: replyLang,
             question,
             next: (alternatives || []).map(item => item.id).slice(0, 2)
-        }, { speakIt });
+        }, { speakIt, quick });
     };
 
     const askTopic = id => {
@@ -339,22 +358,37 @@ function MrBrainWidget() {
         if (listening) {
             stopListening.current?.();
             setListening(false);
+            setLiveText("");
             return;
         }
         if (!canListen()) {
             setNotice(t.noMic);
             return;
         }
-        stopSpeaking();
+        // this tap also lets iPhones speak the answer later
+        unlockSpeech();
+        stopTalking();
         setListening(true);
+        setLiveText("");
+        // Like WhatsApp voice typing: words go into the box, the singer
+        // checks them and taps Send - nothing is sent automatically
+        const before = input.trim();
+        const join = text => [before, text].filter(Boolean).join(" ");
         stopListening.current = listen({
             lang,
-            onPartial: text => setInput(text),
-            onFinal: text => {
-                setListening(false);
-                ask(text, { byVoice: true });
+            onText: text => {
+                setLiveText(text);
+                setInput(join(text));
             },
-            onEnd: () => setListening(false)
+            onEnd: text => {
+                setListening(false);
+                setLiveText("");
+                if (text) {
+                    setInput(join(text));
+                    voiceDraft.current = true;
+                    setTimeout(() => inputRef.current?.focus(), 50);
+                }
+            }
         });
     };
 
@@ -461,7 +495,7 @@ function MrBrainWidget() {
                         <button
                             type="button"
                             className={`mrb-icon-btn${voiceOn ? " on" : ""}`}
-                            onClick={() => { if (voiceOn) stopSpeaking(); setVoiceOn(!voiceOn); }}
+                            onClick={() => { if (voiceOn) stopTalking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}
                             aria-pressed={voiceOn}
                             title={voiceOn ? t.voiceOn : t.voiceOff}
                             aria-label={voiceOn ? t.voiceOn : t.voiceOff}
@@ -477,7 +511,14 @@ function MrBrainWidget() {
                         {messages.map(message => {
 
                             if (message.from === "me") {
-                                return <div key={message.id} className="mrb-msg me"><div className="mrb-bubble">{message.text}</div></div>;
+                                return (
+                                    <div key={message.id} className="mrb-msg me">
+                                        <div className={`mrb-bubble${message.voice ? " is-voice" : ""}`}>
+                                            {message.voice && <span className="mrb-voice-tag" aria-label="Voice question">🎤</span>}
+                                            {message.text}
+                                        </div>
+                                    </div>
+                                );
                             }
 
                             const ml = message.lang || lang;
@@ -576,7 +617,7 @@ function MrBrainWidget() {
                                         )}
 
                                         <div className="mrb-msg-tools">
-                                            <button type="button" onClick={() => say(text, ml)} title={mt.speakThis} aria-label={mt.speakThis}>🔊</button>
+                                            <button type="button" onClick={() => { unlockSpeech(); say(text, ml, message.id); }} title={mt.speakThis} aria-label={mt.speakThis}>🔊</button>
                                             {message.text?.en && message.text?.ta && (
                                                 <button type="button" onClick={() => flipMessage(message.id)}>{mt.flip}</button>
                                             )}
@@ -612,25 +653,59 @@ function MrBrainWidget() {
                         </div>
                     )}
 
+                    {speakingId && !listening && (
+                        <div className="mrb-speaking" role="status">
+                            <span className="mrb-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+                            {lang === "ta" ? "மிஸ்டர் பிரெயின் பேசுகிறார்…" : "Mr.Brain is speaking…"}
+                            <button type="button" onClick={stopTalking}>■ {lang === "ta" ? "நிறுத்து" : "Stop"}</button>
+                        </div>
+                    )}
+
+                    {listening && (
+                        <div className="mrb-listening" role="status">
+                            <button type="button" className="mrb-mic-big live" onClick={toggleMic} aria-label={lang === "ta" ? "நிறுத்து" : "Stop listening"}>
+                                <span className="mrb-mic-icon" aria-hidden="true">🎤</span>
+                            </button>
+                            <div className="mrb-listening-text">
+                                <strong>{t.listening}</strong>
+                                {liveText && <em className="mrb-live-words">“{liveText}”</em>}
+                                <span>
+                                    {lang === "ta"
+                                        ? "தமிழில் கேட்கிறேன் · English-ல பேச மேலே EN அழுத்துங்க"
+                                        : "Listening in English · to speak Tamil, tap தமிழ் above"}
+                                </span>
+                            </div>
+                            <button type="button" className="mrb-listening-stop" onClick={toggleMic}>{lang === "ta" ? "முடிந்தது" : "Done"}</button>
+                        </div>
+                    )}
+
                     <form
                         className="mrb-input"
-                        onSubmit={event => { event.preventDefault(); ask(input); }}
+                        hidden={listening}
+                        onSubmit={event => {
+                            event.preventDefault();
+                            const byVoice = voiceDraft.current;
+                            voiceDraft.current = false;
+                            ask(input, { byVoice });
+                        }}
                     >
                         <button
                             type="button"
-                            className={`mrb-mic${listening ? " live" : ""}`}
+                            className="mrb-mic-big"
                             onClick={toggleMic}
-                            aria-pressed={listening}
-                            aria-label={listening ? t.listening : (lang === "ta" ? "பேசு" : "Speak")}
-                            title={lang === "ta" ? "பேசி கேளுங்க (தமிழ்/English)" : "Talk to Mr.Brain"}
+                            aria-label={lang === "ta" ? "பேசி கேளுங்க" : "Ask by voice"}
+                            title={lang === "ta" ? "பேசி கேளுங்க" : "Tap and ask by voice"}
                         >
-                            🎤
+                            <span className="mrb-mic-icon" aria-hidden="true">🎤</span>
                         </button>
                         <input
                             ref={inputRef}
                             value={input}
-                            onChange={event => setInput(event.target.value)}
-                            placeholder={listening ? t.listening : t.placeholder}
+                            onChange={event => {
+                                setInput(event.target.value);
+                                if (!event.target.value) voiceDraft.current = false;
+                            }}
+                            placeholder={t.placeholder}
                             aria-label={t.placeholder}
                             maxLength={500}
                         />

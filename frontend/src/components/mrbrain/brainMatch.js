@@ -24,6 +24,20 @@ const WEAK = new Set([
 
 export const isTamil = text => TAMIL.test(String(text || ""));
 
+// Tamil typed in English letters ("pin marandhuten", "eppadi pay pannanum")
+const TANGLISH = new RegExp(
+    "\\b(eppadi|epdi|enna|ennanu|panna|pannanum|pannradhu|pannuradhu|pannalam|iruka|irukka|irukku|irukuma|kidaikuma|kedaikuma|" +
+    "marandhuten|maranthuten|marandhu|maranthu|paatu|paattu|evlo|evvalavu|enga|engae|eppo|venum|vendum|sollunga|sollu|" +
+    "aagala|aagudhu|nadakum|nadakkum|saapadu|sapadu|kattanum|kattalam|yaaru|neenga|unga|illa|illaya|seri|vanakkam|nandri|" +
+    "podanum|podalam|varalama|vanga|theriyala|purila|mudiyala)\\b"
+);
+
+// Which language to answer in: Tamil for Tamil (script or Tanglish),
+// English for English
+export const detectLang = text => (
+    isTamil(text) || TANGLISH.test(normalize(text)) ? "ta" : "en"
+);
+
 export const normalize = text => String(text || "")
     .toLowerCase()
     .replace(/[’']/g, "")

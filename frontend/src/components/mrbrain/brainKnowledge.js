@@ -234,8 +234,8 @@ export const TOPICS = [
     {
         id: "fee",
         keys: ["fee", "fees", "cost", "price", "how much", "charges", "amount", "registration fee", "evlo", "evvalavu", "panam evlo", "கட்டணம்", "எவ்வளவு", "விலை"],
-        en: ctx => `The registration fee is **₹${FEE}** per event 💳 - a one-time fee that covers all your songs for that event.${ctx.walletNote ? `\n${ctx.walletNote.en}` : ""}`,
-        ta: ctx => `பதிவுக் கட்டணம் ஒரு நிகழ்ச்சிக்கு **₹${FEE}** 💳 - அந்த நிகழ்ச்சிக்கான உங்க எல்லா பாடல்களுக்கும் ஒரே முறை கட்டணம்.${ctx.walletNote ? `\n${ctx.walletNote.ta}` : ""}`,
+        en: ctx => `The registration fee is **₹${FEE}** per event 💳 - a one-time fee that covers all your songs for that event, plus food and tea at the venue 🍽️☕${ctx.walletNote ? `\n${ctx.walletNote.en}` : ""}`,
+        ta: ctx => `பதிவுக் கட்டணம் ஒரு நிகழ்ச்சிக்கு **₹${FEE}** 💳 - அந்த நிகழ்ச்சிக்கான உங்க எல்லா பாடல்களுக்கும், அங்கே தரப்படும் சாப்பாடு, டீக்கும் சேர்த்து ஒரே முறை கட்டணம் 🍽️☕${ctx.walletNote ? `\n${ctx.walletNote.ta}` : ""}`,
         next: ["payment", "wallet"]
     },
 
@@ -287,7 +287,7 @@ export const TOPICS = [
         en: ctx => `${eventLine(ctx.event, "en")}\n\nFull details are on the Events page.`,
         ta: ctx => `${eventLine(ctx.event, "ta")}\n\nமுழு விவரம் Events பக்கத்துல இருக்கு.`,
         go: [{ to: "/events", en: "Open Events", ta: "Events திற" }],
-        next: ["parking", "dress_code", "seats"]
+        next: ["parking", "food", "dress_code"]
     },
 
     {
@@ -310,6 +310,15 @@ export const TOPICS = [
         en: "Parking is easy 🏍️🚗\n• **Bikes** can be parked in front of the premises\n• **Cars** can be parked on the road",
         ta: "பார்க்கிங் சுலபம் 🏍️🚗\n• **பைக்குகளை** இடத்தின் முன்னாடியே நிறுத்தலாம்\n• **கார்களை** ரோட்டில் நிறுத்தலாம்",
         next: ["event", "dress_code"]
+    },
+
+    {
+        id: "food",
+        boost: 2,
+        keys: ["food", "foods", "snacks", "snack", "dinner", "lunch", "meal", "meals", "eat", "tea", "refreshments", "food provided", "is food included", "sapadu", "saapadu", "tiffin", "சாப்பாடு", "உணவு", "டீ", "சிற்றுண்டி"],
+        en: `Yes! 🍽️☕ **Food and tea are provided at the venue** - it's all included in your ₹${FEE} registration fee, so you don't need to pay anything extra. Just come hungry and ready to sing! 🎤`,
+        ta: `ஆமாம்! 🍽️☕ **நிகழ்ச்சி இடத்துல சாப்பாடும் டீயும் தரப்படும்** - அது உங்க ₹${FEE} பதிவுக் கட்டணத்துலயே சேர்ந்தது, தனியா எதுவும் கட்ட வேண்டாம். பசியோடும் பாட்டோடும் வாங்க! 🎤`,
+        next: ["fee", "parking", "dress_code"]
     },
 
     {
@@ -363,12 +372,11 @@ TOPICS.push({
     escalate: true,
     boost: 2,
     keys: [
-        "food", "snacks", "dinner", "lunch", "water bottle", "drinks",
         "bring", "friend", "friends", "family", "guest pass", "audience ticket",
         "kids", "children", "child", "accompany", "rehearsal", "practice session", "karaoke track", "minus track",
         "running order", "order of singing", "singing order", "sequence", "who sings first", "my turn", "certificate", "prize",
         "award", "photo of me", "video of me", "recording", "sponsor", "volunteer", "partnership", "job",
-        "சாப்பாடு", "உணவு", "நண்பர்", "குழந்தை", "பரிசு"
+        "நண்பர்", "குழந்தை", "பரிசு"
     ],
     en: "",
     ta: ""
@@ -397,6 +405,7 @@ export const CHIP_LABELS = {
     pairing: { en: "Who's my duet partner?", ta: "என் ஜோடி யார்?" },
     event: { en: "Venue, date & time", ta: "இடம், தேதி, நேரம்" },
     parking: { en: "Parking", ta: "பார்க்கிங்" },
+    food: { en: "Food & tea", ta: "சாப்பாடு & டீ" },
     dress_code: { en: "Dress code", ta: "உடை விதிமுறை" },
     seats: { en: "Seats left?", ta: "இடங்கள் இருக்கா?" },
     walk_in: { en: "Walk-in on the day", ta: "அன்னைக்கே சேரலாமா?" },
