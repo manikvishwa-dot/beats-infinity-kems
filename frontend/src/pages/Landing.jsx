@@ -561,7 +561,10 @@ function Landing() {
             {/* ================= FOOTER ================= */}
 
             <footer className="bil-footer">
-                <span>© {new Date().getFullYear()} Beats ∞ Infinity · Chennai</span>
+                <div className="bil-footer-legal">
+                    <span>© {new Date().getFullYear()} Beats ∞ Infinity™ · Chennai · All rights reserved.</span>
+                    <small>The Beats ∞ Infinity™ name, logo and all event photos are the intellectual property of Beats Infinity. Copying, downloading or reusing them without written permission is not allowed.</small>
+                </div>
                 <nav>
                     <Link to="/events">Events</Link>
                     <Link to="/gallery">Gallery</Link>

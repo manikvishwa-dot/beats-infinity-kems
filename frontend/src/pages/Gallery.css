@@ -447,3 +447,15 @@
 @media (max-width: 640px) {
     .gal-viewer-nav { display: none; }
 }
+
+
+/* intellectual-property notice under albums and photo grids */
+.gal-ip {
+    max-width: 720px;
+    margin: 40px auto 8px;
+    padding: 0 16px;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+}

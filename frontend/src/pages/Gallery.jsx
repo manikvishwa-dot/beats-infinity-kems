@@ -31,6 +31,15 @@ function ProtectedImg({ src, alt, className, loading }) {
     );
 }
 
+// Shown under every album list and photo grid.
+function IpNotice() {
+    return (
+        <p className="gal-ip">
+            © {new Date().getFullYear()} Beats ∞ Infinity™. All rights reserved. The Beats ∞ Infinity™ name, logo and all event photos are the intellectual property of Beats Infinity. Copying, downloading or reusing them without written permission is not allowed.
+        </p>
+    );
+}
+
 function ComingSoon() {
     return (
         <div className="gallery-coming-soon">
@@ -85,6 +94,8 @@ function Albums() {
                     </Link>
                 ))}
             </div>
+
+            <IpNotice />
         </section>
     );
 }
@@ -187,6 +198,8 @@ function Album({ slug }) {
                     </button>
                 ))}
             </div>
+
+            <IpNotice />
 
             {open >= 0 && (
                 <Viewer photos={album.photos} index={open} onClose={close} onMove={move} />

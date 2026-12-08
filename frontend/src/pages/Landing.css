@@ -980,6 +980,19 @@
     font-size: 14px;
 }
 
+.bil-footer-legal {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 560px;
+}
+
+.bil-footer-legal small {
+    font-size: 12px;
+    line-height: 1.5;
+    opacity: 0.8;
+}
+
 .bil-footer nav {
     display: flex;
     flex-wrap: wrap;
