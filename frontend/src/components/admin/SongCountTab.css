@@ -243,7 +243,7 @@
 }
 
 .songcount-table .col-name {
-    width: 40%;
+    width: 26%;
     text-align: left;
 }
 
@@ -379,6 +379,83 @@ tr.is-zero .songcount-name {
     color: #5fd38c;
 }
 
+/* ---------- song dots: one per song; filled = sung, double = duet ---------- */
+
+.songcount-table .col-dots {
+    text-align: left;
+}
+
+.songcount-dots {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.songdot {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+
+.songdot.duet {
+    width: 19px;
+}
+
+.songdot::before,
+.songdot::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid #7a7a7a;
+}
+
+.songdot.solo::after {
+    display: none;
+}
+
+.songdot.duet::after {
+    left: 7px;
+}
+
+.songdot.sung::before,
+.songdot.sung::after {
+    border-color: #1fbf5f;
+    background: #1fbf5f;
+}
+
+/* surface ring so the two filled circles of a sung duet stay distinct */
+.songdot.duet.sung::after {
+    box-shadow: 0 0 0 1.5px #141414;
+}
+
+.songcount-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-left: auto;
+    color: #a8a8a8;
+    font-size: 12.5px;
+}
+
+.songcount-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.songcount-legend span + span:nth-child(3) {
+    padding-left: 14px;
+    border-left: 1px solid rgba(255,255,255,0.12);
+}
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 600px) {
@@ -393,6 +470,10 @@ tr.is-zero .songcount-name {
 }
 
 @media (max-width: 480px) {
+    .songcount-legend {
+        margin-left: 0;
+    }
+
     .songcount-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

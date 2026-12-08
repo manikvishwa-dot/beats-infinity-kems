@@ -198,6 +198,7 @@ function SongCountTab({ eventId }) {
                                 <tr>
                                     <th className="col-num">#</th>
                                     <th className="col-name">Singer Name</th>
+                                    <th className="col-dots">Songs</th>
                                     <th className="col-num" title="Songs sung so far, out of songs allocated">Completed / Allocated</th>
                                     <th className="col-num">Still to Sing</th>
                                     <th className="col-num">Solos</th>
@@ -235,6 +236,17 @@ function SongCountTab({ eventId }) {
                                                         {item.name}
                                                     </button>
                                                 </td>
+                                                <td className="col-dots">
+                                                    <span className="songcount-dots" aria-hidden="true">
+                                                        {item.songs.map((song, songIndex) => (
+                                                            <span
+                                                                key={`${song.title}-${songIndex}`}
+                                                                className={`songdot ${song.partner ? "duet" : "solo"}${song.completed ? " sung" : ""}`}
+                                                                title={`${song.title || "(no title)"} - ${song.partner ? `duet with ${song.partner}` : "solo"} - ${song.completed ? "sung" : "still to sing"}`}
+                                                            />
+                                                        ))}
+                                                    </span>
+                                                </td>
                                                 <td className="col-num">
                                                     <span className="songcount-ratio">
                                                         <b>{item.done}</b> / {item.total}
@@ -259,7 +271,7 @@ function SongCountTab({ eventId }) {
                                             {open && (
                                                 <tr className="songcount-songs-row">
                                                     <td />
-                                                    <td colSpan={6}>
+                                                    <td colSpan={7}>
                                                         <ol className="songcount-songs">
                                                             {item.songs.map((song, songIndex) => (
                                                                 <li key={`${song.title}-${songIndex}`} className={song.completed ? "is-sung" : ""}>
@@ -283,6 +295,7 @@ function SongCountTab({ eventId }) {
                                 <tr>
                                     <td />
                                     <td className="col-name">Total{search ? " (all singers)" : ""}</td>
+                                    <td />
                                     <td className="col-num"><span className="songcount-ratio"><b>{done}</b> / {songs}</span></td>
                                     <td className="col-num">{songs - done}</td>
                                     <td className="col-num">{sum("solos")}</td>
@@ -372,6 +385,12 @@ function SongCountTab({ eventId }) {
                     <button type="button" className={sortBy === "count" ? "active" : ""} onClick={() => setSortBy("count")}>Most allocated</button>
                     <button type="button" className={sortBy === "sung" ? "active" : ""} onClick={() => setSortBy("sung")}>Most completed</button>
                     <button type="button" className={sortBy === "left" ? "active" : ""} onClick={() => setSortBy("left")}>Most still to sing</button>
+                </div>
+                <div className="songcount-legend" aria-hidden="true">
+                    <span><i className="songdot solo sung" /> Sung</span>
+                    <span><i className="songdot solo" /> Still to sing</span>
+                    <span><i className="songdot solo" /> Solo</span>
+                    <span><i className="songdot duet" /> Duet</span>
                 </div>
             </div>
 
