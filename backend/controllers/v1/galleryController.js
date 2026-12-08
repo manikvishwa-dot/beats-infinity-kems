@@ -45,23 +45,21 @@ const config = () => ({
 // Cloudinary (Settings -> Security), an edited link (bigger size, no
 // watermark) is refused.
 
-// Spaced-out name along the bottom centre, like a photographer's
-// signature: clean to look at, still on every screenshot or snip,
-// and harder to crop off than a corner mark. (No website can block
-// screenshots - the watermark makes copies clearly ours.)
-const WATERMARK = {
-    overlay: { font_family: "Arial", font_size: 34, font_weight: "bold", letter_spacing: 6, text: "BEATS INFINITY" },
-    color: "#FFFFFF",
-    opacity: 70,
-    gravity: "south",
-    y: 28
-};
+// The Beats Infinity logo (transparent PNG, uploaded to Cloudinary as
+// "bi-watermark-logo", in the "Watermark" folder) at the bottom centre,
+// semi-transparent, sized to 22% of the photo's width. It stays on
+// every screenshot or snip. (No website can block screenshots - the
+// watermark makes copies clearly ours.)
+const WATERMARK = [
+    { overlay: "bi-watermark-logo", flags: "relative", width: 0.22, crop: "scale", opacity: 55 },
+    { flags: "layer_apply", gravity: "south", y: 20 }
+];
 
 const SIZES = {
     thumb: [{ width: 480, height: 480, crop: "fill", gravity: "auto" }, { fetch_format: "auto", quality: "auto" }],
     cover: [{ width: 800, height: 600, crop: "fill", gravity: "auto" }, { fetch_format: "auto", quality: "auto" }],
     // 1000px: sharp on phones, too small to print well
-    full: [{ width: 1000, height: 1000, crop: "limit" }, WATERMARK, { fetch_format: "auto", quality: "auto" }]
+    full: [{ width: 1000, height: 1000, crop: "limit" }, ...WATERMARK, { fetch_format: "auto", quality: "auto" }]
 };
 
 const signedUrl = (photo, size) => cloudinary.url(photo.id, {
