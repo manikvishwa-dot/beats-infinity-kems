@@ -101,6 +101,11 @@ function AppRoutes() {
                 element={<Gallery />}
             />
 
+            <Route
+                path="/gallery/:album"
+                element={<Gallery />}
+            />
+
 
             {/* ==================================================
                 ABOUT

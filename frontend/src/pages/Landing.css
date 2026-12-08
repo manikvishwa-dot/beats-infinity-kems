@@ -1183,3 +1183,13 @@
     }
 
 }
+
+/* past show -> its photo album */
+.bil-poster-photos {
+    display: inline-block;
+    margin-top: 6px;
+    color: var(--bil-gold);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}

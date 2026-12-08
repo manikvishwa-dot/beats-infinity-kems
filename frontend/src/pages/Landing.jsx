@@ -19,6 +19,7 @@ import { Link } from "react-router-dom";
 import InstallPwaButton from "../components/Hero/InstallPwaButton";
 import { getActiveEvent } from "../services/eventService";
 import { getJourneyEvents } from "../services/journeyService";
+import { getAlbums } from "../services/galleryService";
 import statistics from "../components/Statistics/statisticsData";
 import whyJoin from "../components/WhyJoin/whyJoinData";
 
@@ -165,6 +166,21 @@ function Landing() {
         root?.classList.add("bil-root");
         return () => root?.classList.remove("bil-root");
     }, []);
+
+    // Photo albums (Cloudinary) - a past show whose name matches an
+    // album gets a "Photos" link
+    const [albums, setAlbums] = useState([]);
+    useEffect(() => {
+        getAlbums()
+            .then((result) => setAlbums(result?.albums || []))
+            .catch(() => {});
+    }, []);
+
+    const albumFor = (title) => {
+        const name = String(title || "").trim().toLowerCase();
+        if (!name) return null;
+        return albums.find((album) => album.title.toLowerCase().startsWith(name)) || null;
+    };
 
     // Past shows: managed in Admin -> Journey
     useEffect(() => {
@@ -436,6 +452,11 @@ function Landing() {
                             <figcaption>
                                 <span>{poster.month}</span>
                                 <strong>{poster.title}</strong>
+                                {albumFor(poster.title) && (
+                                    <Link to={`/gallery/${albumFor(poster.title).slug}`} className="bil-poster-photos">
+                                        📸 {albumFor(poster.title).count} photos
+                                    </Link>
+                                )}
                             </figcaption>
                         </figure>
                     ))}

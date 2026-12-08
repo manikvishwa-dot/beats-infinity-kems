@@ -62,6 +62,9 @@ const maggieRoutes =
 const brainRoutes =
     require("./routes/v1/brainRoutes");
 
+const galleryRoutes =
+    require("./routes/v1/galleryRoutes");
+
 
 // ==========================================================
 // EXPRESS APP
@@ -350,6 +353,16 @@ app.use(
 app.use(
     "/api/v1/journey",
     journeyRoutes
+);
+
+
+// ----------------------------------------------------------
+// GALLERY (event photo albums from Cloudinary)
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/gallery",
+    galleryRoutes
 );
 
 
