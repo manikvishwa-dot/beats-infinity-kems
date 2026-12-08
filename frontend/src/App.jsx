@@ -2,6 +2,7 @@ import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 
 import AppRoutes from "./routes/AppRoutes";
+import MrBrainWidget from "./components/mrbrain/MrBrainWidget";
 
 function App() {
     return (
@@ -13,6 +14,9 @@ function App() {
             />
 
             <AppRoutes />
+
+            {/* Mr.Brain - singer help chatbot (hidden on admin pages) */}
+            <MrBrainWidget />
 
         </BrowserRouter>
     );

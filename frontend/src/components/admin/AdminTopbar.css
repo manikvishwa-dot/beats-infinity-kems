@@ -616,3 +616,22 @@ body:has(.admin-shell) #root {
         transition: none;
     }
 }
+
+/* Count badge on a sidebar link (e.g. open Mr.Brain questions) -
+   sits on the icon so it shows on the rail too */
+.admin-side-badge {
+    position: absolute;
+    top: 3px;
+    left: 26px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ff5fa2;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px #0f0f0f;
+}

@@ -1,0 +1,192 @@
+/* ==========================================================
+   ASK MR.BRAIN QUESTIONS - admin inbox (BrainQuestions.jsx)
+   ========================================================== */
+
+.brainq {
+    text-align: left;
+}
+
+.brainq-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 6px 0 16px;
+}
+
+.brainq-filters {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.brainq-filters button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #9a9a9a;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.brainq-filters button.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.brainq-count {
+    min-width: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #ff5fa2;
+    color: #ffffff;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+}
+
+.brainq-empty {
+    padding: 28px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    color: #a8a8a8;
+    text-align: center;
+}
+
+.brainq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.brainq-card {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: #141414;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 4px solid #ff5fa2;
+}
+
+.brainq-card.is-answered {
+    border-left-color: #1fbf5f;
+    opacity: 0.85;
+}
+
+.brainq-card header {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.brainq-who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.brainq-who strong {
+    color: #ffffff;
+    font-size: 15px;
+}
+
+.brainq-who a {
+    color: #8fb8ec;
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.brainq-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(57, 135, 229, 0.18);
+    color: #a9c9f2;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.brainq-tag.ta {
+    background: rgba(250, 178, 25, 0.16);
+    color: #f5d48a;
+}
+
+.brainq-when {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    color: #8a8a8a;
+    font-size: 12px;
+}
+
+.brainq-question {
+    margin: 10px 0;
+    color: #f0f0f0;
+    font-size: 15px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.brainq-reply {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    resize: vertical;
+}
+
+.brainq-reply:focus {
+    outline: none;
+    border-color: rgba(57, 239, 121, 0.5);
+}
+
+.brainq-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.brainq-wa {
+    background: #25d366;
+    color: #06140b;
+    text-decoration: none;
+}
+
+.brainq-wa:hover {
+    background: #3be07a;
+}
+
+.brainq-answered {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    color: #8fd9a8;
+    font-size: 13px;
+}
+
+.brainq-answered p {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #d8d8d8;
+    white-space: pre-wrap;
+}

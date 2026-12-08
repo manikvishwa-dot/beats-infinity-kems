@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import ASSETS from "../../config/assets";
 import { getSession, logout } from "../../services/adminService";
+import { getBrainQuestions } from "../../services/brainService";
 
 import "./AdminTopbar.css";
 
@@ -53,7 +54,8 @@ const NAV_GROUPS = [
         title: "Content",
         items: [
             { label: "Journey", path: "/admin/journey", icon: "🖼️" },
-            { label: "Maggie", path: "/admin/maggie", icon: "🕵️" }
+            { label: "Maggie", path: "/admin/maggie", icon: "🕵️" },
+            { label: "Ask Mr.Brain", path: "/admin/brain", icon: "💬", badge: "brain" }
         ]
     }
 
@@ -93,6 +95,17 @@ function AdminTopbar({ loginPath = "/admin/login" }) {
     const session = getSession();
 
     const [menuOpen, setMenuOpen] = useState(false);
+
+    // Open questions singers sent through Mr.Brain (sidebar badge)
+    const [brainOpen, setBrainOpen] = useState(0);
+
+    useEffect(() => {
+        let alive = true;
+        getBrainQuestions("Open")
+            .then(result => { if (alive) setBrainOpen(result.open_count || 0); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [location.pathname]);
     const [collapsed, setCollapsed] = useState(readCollapsed);
     const [midScreen, setMidScreen] = useState(matchesMid);
 
@@ -188,6 +201,9 @@ function AdminTopbar({ loginPath = "/admin/login" }) {
             >
                 <span className="admin-side-link-icon" aria-hidden="true">{item.icon}</span>
                 <span className="admin-side-link-label">{item.label}</span>
+                {item.badge === "brain" && brainOpen > 0 && (
+                    <span className="admin-side-badge" title={`${brainOpen} open`}>{brainOpen}</span>
+                )}
             </Link>
         );
     };

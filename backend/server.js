@@ -59,6 +59,9 @@ const journeyRoutes =
 const maggieRoutes =
     require("./routes/v1/maggieRoutes");
 
+const brainRoutes =
+    require("./routes/v1/brainRoutes");
+
 
 // ==========================================================
 // EXPRESS APP
@@ -293,6 +296,20 @@ app.use(
 app.use(
     "/api/v1/admin",
     maggieRoutes
+);
+
+// ----------------------------------------------------------
+// ASK MR.BRAIN - singer help chatbot (questions he couldn't answer)
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/admin",
+    brainRoutes.adminRouter
+);
+
+app.use(
+    "/api/v1/brain",
+    brainRoutes.publicRouter
 );
 
 
