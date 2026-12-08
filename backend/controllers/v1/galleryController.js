@@ -45,14 +45,16 @@ const config = () => ({
 // Cloudinary (Settings -> Security), an edited link (bigger size, no
 // watermark) is refused.
 
-// Big semi-transparent name across the middle: any screenshot or
-// snip clearly belongs to Beats Infinity and can't be cropped clean.
-// (No website can block screenshots - this makes them not worth it.)
+// Spaced-out name along the bottom centre, like a photographer's
+// signature: clean to look at, still on every screenshot or snip,
+// and harder to crop off than a corner mark. (No website can block
+// screenshots - the watermark makes copies clearly ours.)
 const WATERMARK = {
-    overlay: { font_family: "Arial", font_size: 62, font_weight: "bold", letter_spacing: 3, text: "BEATS INFINITY" },
+    overlay: { font_family: "Arial", font_size: 34, font_weight: "bold", letter_spacing: 6, text: "BEATS INFINITY" },
     color: "#FFFFFF",
-    opacity: 42,
-    gravity: "center"
+    opacity: 70,
+    gravity: "south",
+    y: 28
 };
 
 const SIZES = {

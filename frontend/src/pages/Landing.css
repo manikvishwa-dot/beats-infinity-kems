@@ -1199,7 +1199,8 @@
 
 .bil-poster-memories {
     position: absolute;
-    top: 50%;
+    /* low on the poster, clear of the show's title */
+    bottom: 9%;
     left: 50%;
     z-index: 2;
     display: inline-flex;
@@ -1214,7 +1215,7 @@
     font-weight: 800;
     letter-spacing: 0.02em;
     white-space: nowrap;
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
     backdrop-filter: blur(6px);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
     transition: background 0.25s ease, transform 0.25s ease;
@@ -1223,7 +1224,7 @@
 .bil-poster-link:hover .bil-poster-memories {
     background: var(--bil-gold);
     color: #14111f;
-    transform: translate(-50%, -50%) scale(1.05);
+    transform: translateX(-50%) scale(1.05);
 }
 
 .bil-poster-photos {
