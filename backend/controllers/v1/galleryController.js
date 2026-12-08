@@ -40,24 +40,26 @@ const config = () => ({
 
 // ---------- protected photo links ----------
 // Visitors only ever get resized copies: thumbnails, and at most a
-// 1400px watermarked copy - never the full-size original. Links are
+// 1000px watermarked copy - never the full-size original. Links are
 // signed with the API secret; with "Strict transformations" on in
 // Cloudinary (Settings -> Security), an edited link (bigger size, no
 // watermark) is refused.
 
+// Big semi-transparent name across the middle: any screenshot or
+// snip clearly belongs to Beats Infinity and can't be cropped clean.
+// (No website can block screenshots - this makes them not worth it.)
 const WATERMARK = {
-    overlay: { font_family: "Arial", font_size: 54, font_weight: "bold", text: "© Beats Infinity" },
+    overlay: { font_family: "Arial", font_size: 62, font_weight: "bold", letter_spacing: 3, text: "BEATS INFINITY" },
     color: "#FFFFFF",
-    opacity: 55,
-    gravity: "south_east",
-    x: 28,
-    y: 24
+    opacity: 42,
+    gravity: "center"
 };
 
 const SIZES = {
     thumb: [{ width: 480, height: 480, crop: "fill", gravity: "auto" }, { fetch_format: "auto", quality: "auto" }],
     cover: [{ width: 800, height: 600, crop: "fill", gravity: "auto" }, { fetch_format: "auto", quality: "auto" }],
-    full: [{ width: 1400, height: 1400, crop: "limit" }, WATERMARK, { fetch_format: "auto", quality: "auto" }]
+    // 1000px: sharp on phones, too small to print well
+    full: [{ width: 1000, height: 1000, crop: "limit" }, WATERMARK, { fetch_format: "auto", quality: "auto" }]
 };
 
 const signedUrl = (photo, size) => cloudinary.url(photo.id, {
