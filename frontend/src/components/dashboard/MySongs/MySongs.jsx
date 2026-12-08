@@ -1918,6 +1918,11 @@ const objectKeys = [
                         <h2>Add a Song</h2>
                     </div>
 
+                    <p className="songs-visibility-note">
+                        ℹ️ Songs you type here are shown to other singers in Available Songs for Pairing
+                        (without your name) only after you tap <b>Proceed to Payment</b>.
+                    </p>
+
                     <SongPicker
                         isMale={isMaleSinger}
                         duetCount={duetSongs.length}

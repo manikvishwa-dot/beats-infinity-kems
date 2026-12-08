@@ -92,7 +92,8 @@ function AvailableSongs({
             {songs.length === 0 ? (
 
                 <div className="no-songs-compact">
-                    No songs are available for pairing right now - type your songs below.
+                    No songs here yet. Other singers' songs appear once they tap Proceed to Payment -
+                    check back later, or type your songs below.
                 </div>
 
             ) : (
