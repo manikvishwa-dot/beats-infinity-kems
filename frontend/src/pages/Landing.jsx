@@ -443,23 +443,42 @@ function Landing() {
                 </div>
 
                 <div className="bil-lineup">
-                    {posters.map((poster, index) => (
-                        <figure key={`${poster.title}-${index}`} className="bil-poster">
-                            {/* tall frame (3:5, close to most posters), filled edge to edge */}
-                            <div className="bil-poster-frame">
-                                <img src={poster.src} alt={poster.title} loading="lazy" />
-                            </div>
-                            <figcaption>
-                                <span>{poster.month}</span>
-                                <strong>{poster.title}</strong>
-                                {albumFor(poster.title) && (
-                                    <Link to={`/gallery/${albumFor(poster.title).slug}`} className="bil-poster-photos">
-                                        📸 {albumFor(poster.title).count} photos
-                                    </Link>
-                                )}
-                            </figcaption>
-                        </figure>
-                    ))}
+                    {posters.map((poster, index) => {
+                        const album = albumFor(poster.title);
+                        const content = (
+                            <>
+                                {/* tall frame (3:5, close to most posters), filled edge to edge */}
+                                <div className="bil-poster-frame">
+                                    <img src={poster.src} alt={poster.title} loading="lazy" />
+                                    {album && (
+                                        <span className="bil-poster-memories">
+                                            <span aria-hidden="true">📸</span> View Memories
+                                        </span>
+                                    )}
+                                </div>
+                                <figcaption>
+                                    <span>{poster.month}</span>
+                                    <strong>{poster.title}</strong>
+                                    {album && <em className="bil-poster-photos">{album.count} photos</em>}
+                                </figcaption>
+                            </>
+                        );
+                        // shows with a photo album open it - the whole poster is the link
+                        return album ? (
+                            <Link
+                                key={`${poster.title}-${index}`}
+                                to={`/gallery/${album.slug}`}
+                                className="bil-poster bil-poster-link"
+                                aria-label={`View memories of ${poster.title}`}
+                            >
+                                {content}
+                            </Link>
+                        ) : (
+                            <figure key={`${poster.title}-${index}`} className="bil-poster">
+                                {content}
+                            </figure>
+                        );
+                    })}
                 </div>
             </section>
 
