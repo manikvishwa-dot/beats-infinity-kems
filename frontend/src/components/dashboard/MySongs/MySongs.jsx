@@ -27,6 +27,10 @@ import {
     releasePoolSong,
     checkSongDuplicate
 } from "../../../services/songPoolService";
+import {
+    getSongDraft,
+    saveSongDraft
+} from "../../../services/songDraftService";
 
 import "./MySongs.css";
 
@@ -993,17 +997,172 @@ const objectKeys = [
     };
 
 
+    // ==========================================================
+    // SAVED SONG LIST (draft)
+    //
+    // Typed songs and ★ stars are saved on the server after every
+    // change, so they stay in the singer's login after leaving
+    // the page, logging out or switching phones. Only this singer
+    // sees them - they reach Available Songs for Pairing only once
+    // the singer taps I HAVE MADE THE PAYMENT. Pool songs are
+    // already saved as Pending pairings, so only their ★ is kept.
+    //
+    // Saving starts only after the saved list has been loaded, so
+    // an empty page can never overwrite it.
+    // ==========================================================
+
+    // A typed song on the list (not yet a database song - that
+    // happens at Proceed to Payment)
+    const makeTypedItem = ({ title, movie, kind, preferred }) => {
+
+        const localId = `pick-${songKey(title, movie)}`;
+
+        return {
+            requestId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${localId}`,
+            songId: localId,
+            kind,
+            preferred: kind !== "solo" && Boolean(preferred),
+            status: "Selected",
+            requestedAt: null,
+            notes: null,
+            song: {
+                id: localId,
+                title,
+                movie,
+                album: movie,
+                artist: "",
+                provider: "Beats Infinity",
+                thumbnail: "",
+                isDuet: kind !== "solo"
+            }
+        };
+
+    };
+
+    const [draftReady, setDraftReady] = useState(false);
+    const lastSavedDraftRef = useRef(null);
+    const draftSaveChainRef = useRef(Promise.resolve());
+
+    const draftPayloadOf = items => ({
+        songs: items
+            .filter(item => !item.fromPool && item.song?.title)
+            .map(item => ({
+                title: item.song.title,
+                movie: item.song.movie || "",
+                kind: isSolo(item) ? "solo" : "duet",
+                preferred: !isSolo(item) && Boolean(item.preferred)
+            })),
+        preferredPool: items
+            .filter(item => item.fromPool && item.preferred && item.pairingId)
+            .map(item => String(item.pairingId))
+    });
+
+    const loadDraft = async () => {
+
+        const singerId = getSingerId();
+
+        if (!singerId) return;
+
+        try {
+
+            const draft = await getSongDraft(singerId);
+
+            if (draft.locked) return;
+
+            const starredPool = new Set((draft.preferred_pool || []).map(String));
+
+            setSelectedSongs(current => {
+
+                const have = new Set(current.map(item => songKey(item.song?.title, item.song?.movie)));
+                let duets = current.filter(item => !isSolo(item)).length;
+                let hasSolo = current.some(isSolo);
+
+                const restored = [];
+
+                (draft.songs || []).forEach(saved => {
+                    const kind = saved.kind === "solo" ? "solo" : "duet";
+                    const key = songKey(saved.title, saved.movie);
+                    if (!saved.title || have.has(key)) return;
+                    if (kind === "solo" ? hasSolo : duets >= MAX_SONGS) return;
+                    have.add(key);
+                    if (kind === "solo") hasSolo = true; else duets += 1;
+                    restored.push(makeTypedItem({ ...saved, kind }));
+                });
+
+                const next = [
+                    ...current.map(item =>
+                        item.fromPool && starredPool.has(String(item.pairingId))
+                            ? { ...item, preferred: true }
+                            : item
+                    ),
+                    ...restored
+                ];
+
+                lastSavedDraftRef.current = JSON.stringify(draftPayloadOf(next));
+
+                return next;
+
+            });
+
+            setRequestedSongs(current => [
+                ...current,
+                ...(draft.songs || []).map(saved => `pick-${songKey(saved.title, saved.movie)}`)
+            ]);
+
+            setDraftReady(true);
+
+        }
+        catch (error) {
+
+            // Couldn't read the saved list - don't save over it
+            console.error("Loading saved songs failed:", error);
+
+        }
+
+    };
+
     useEffect(() => {
 
-        loadSubmittedSongs().then(() => loadPool({ merge: true }));
+        if (!draftReady || submissionComplete) return;
 
+        const singerId = getSingerId();
+
+        if (!singerId) return;
+
+        const payload = draftPayloadOf(selectedSongs);
+        const text = JSON.stringify(payload);
+
+        if (text === lastSavedDraftRef.current) return;
+
+        lastSavedDraftRef.current = text;
+
+        // One save at a time, in order, so a slow request can't
+        // overwrite a newer list
+        draftSaveChainRef.current = draftSaveChainRef.current
+            .then(() => saveSongDraft(singerId, payload.songs, payload.preferredPool))
+            .catch(error => {
+                lastSavedDraftRef.current = null;
+                console.error("Saving your songs failed:", error);
+            });
+
+    }, [selectedSongs, draftReady, submissionComplete]);
+
+
+    useEffect(() => {
+
+        loadSubmittedSongs()
+            .then(() => loadPool({ merge: true }))
+            .then(loadDraft);
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
 
     // ==========================================================
     // ADD A PICKED SONG (from SongPicker)
     //
-    // Local only - nothing is saved until Proceed to Payment.
+    // Saved to the singer's own song list (draft) straight away -
+    // other singers see it only after I HAVE MADE THE PAYMENT.
     // Returns an error message, or null when added.
     // ==========================================================
 
@@ -1087,33 +1246,11 @@ const objectKeys = [
 
             }
 
-            const localId = `pick-${key}`;
+            const item = makeTypedItem({ title, movie, kind });
 
-            const song = {
-                id: localId,
-                title,
-                movie,
-                album: movie,
-                artist: "",
-                provider: "Beats Infinity",
-                thumbnail: "",
-                isDuet: kind !== "solo"
-            };
+            setSelectedSongs(current => [...current, item]);
 
-            setSelectedSongs(current => [
-                ...current,
-                {
-                    requestId: `local-${Date.now()}-${localId}`,
-                    songId: localId,
-                    kind,
-                    status: "Selected",
-                    requestedAt: null,
-                    notes: null,
-                    song
-                }
-            ]);
-
-            setRequestedSongs(current => [...current, localId]);
+            setRequestedSongs(current => [...current, item.songId]);
 
             return null;
 
@@ -1919,8 +2056,9 @@ const objectKeys = [
                     </div>
 
                     <p className="songs-visibility-note">
-                        ℹ️ Songs you type here are shown to other singers in Available Songs for Pairing
-                        (without your name) only after you tap <b>Proceed to Payment</b>.
+                        ℹ️ Your songs are saved in your login - only you can see them until you pay.
+                        They are shown to other singers in Available Songs for Pairing (without your
+                        name) only after you tap <b>I HAVE MADE THE PAYMENT</b>.
                     </p>
 
                     <SongPicker

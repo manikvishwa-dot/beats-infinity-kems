@@ -50,6 +50,9 @@ const pairingRoutes =
 const songPoolRoutes =
     require("./routes/v1/songPoolRoutes");
 
+const songDraftRoutes =
+    require("./routes/v1/songDraftRoutes");
+
 const eventRoutes =
     require("./routes/v1/eventRoutes");
 
@@ -333,6 +336,16 @@ app.use(
 app.use(
     "/api/v1/song-pool",
     songPoolRoutes
+);
+
+
+// ----------------------------------------------------------
+// SONG DRAFTS - a singer's unpaid song list (SINGER-FACING)
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/song-drafts",
+    songDraftRoutes
 );
 
 

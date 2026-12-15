@@ -31,6 +31,7 @@ const MESSAGES = {
     similar: "A similar song already exists in the catalogue.",
     cancelled: "Pairing cancelled successfully.",
     limit: `You can pick up to ${POOL_LIMIT} songs from Available Songs for Pairing.`,
+    sameSinger: "Please select a different song - you have already chosen 1 song from this singer.",
     locked: "Your songs are already submitted for this event."
 };
 
@@ -323,6 +324,22 @@ const myRequests = (state, singerId) =>
         });
 
 
+// The other singers this singer has already taken a pool song
+// from (their active Pending/Approved requests). A rejected or
+// removed request frees that singer up again.
+const ownersTakenFrom = (state, singerId) =>
+    new Set(
+        state.pairings
+            .filter(row =>
+                row.source === "singer" &&
+                row.requested_by === singerId &&
+                ACTIVE.includes(row.status)
+            )
+            .map(row => row.male_singer_id === singerId ? row.female_singer_id : row.male_singer_id)
+            .filter(Boolean)
+    );
+
+
 // ==========================================================
 // GET /api/v1/song-pool?singer_id=UUID
 // ==========================================================
@@ -405,11 +422,34 @@ const selectSong = async (req, res) => {
             throw httpError(409, MESSAGES.locked);
         }
 
-        const entry = buildPool(state).find(item =>
-            item.song_id === songId &&
+        const candidates = buildPool(state).filter(item =>
             item.ownerGender === opposite(singer.gender) &&
             item.ownerId !== singer.id
         );
+
+        const clicked = candidates.find(item => item.song_id === songId);
+
+        // ONE SONG PER SINGER - a singer may take only one song from
+        // any one other singer. If the same song is also available
+        // from someone they haven't taken from yet, use that copy
+        // instead; otherwise ask for a different song (never naming
+        // whose song it is).
+        const usedOwners = ownersTakenFrom(state, singer.id);
+
+        let entry = clicked;
+
+        if (clicked && usedOwners.has(clicked.ownerId)) {
+
+            const sameSong = `${songKey(clicked.title)}|${songKey(clicked.movie)}`;
+
+            entry = candidates.find(item =>
+                !usedOwners.has(item.ownerId) &&
+                `${songKey(item.title)}|${songKey(item.movie)}` === sameSong
+            );
+
+            if (!entry) throw httpError(409, MESSAGES.sameSinger);
+
+        }
 
         if (!entry) {
             const wasPaired = state.pairings.some(row =>
