@@ -73,6 +73,12 @@ const duetsOf = (selection) =>
 
 const soloOf = (selection) =>
     (selection?.songs || []).find(song => song.kind === "solo") || null;
+
+// "6 duets" or "6 duets + 1 solo" - the real count, not a fixed number
+const selectionLabel = (selection) => {
+    const duets = duetsOf(selection).length || DUET_COUNT;
+    return `${duets} duet${duets === 1 ? "" : "s"}${soloOf(selection) ? " + 1 solo" : ""}`;
+};
 const POLL_INTERVAL = 5000;
 const PENDING_SELECTION_KEY =
     "beatsInfinityPendingSongSelection";
@@ -484,7 +490,7 @@ const SingerPayment = () => {
                         </h1>
 
                         <p>
-                            Your 5-song selection is ready.
+                            Your song selection ({selectionLabel(selection)}) is ready.
                         </p>
                     </div>
 
@@ -514,7 +520,7 @@ const SingerPayment = () => {
                     <div className="payment-summary">
                         <div>
                             <strong>
-                                5 Songs Selected
+                                {selectionLabel(selection)} selected
                             </strong>
                             <span>
                                 Your final song selection is ready for submission.
