@@ -638,6 +638,14 @@ select.final-input {
 
 }
 
+.change-log-action.singer_removed {
+
+    background: rgba(255, 107, 107, 0.12);
+
+    color: #ff6b6b;
+
+}
+
 .change-log-action.singer_added {
 
     background: rgba(79, 195, 247, 0.12);

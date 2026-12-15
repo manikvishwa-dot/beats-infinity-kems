@@ -4,7 +4,11 @@ import AdminTopbar from "../components/admin/AdminTopbar";
 import EventSelector from "../components/admin/EventSelector";
 import PastDuesAlert from "../components/admin/PastDuesAlert";
 import FreeEntryMenu from "../components/admin/FreeEntryMenu";
-import { getSingersOverview } from "../services/adminDashboardService";
+import {
+    getSingersOverview,
+    previewRegistrationRemoval,
+    removeRegistration
+} from "../services/adminDashboardService";
 import { getEvents } from "../services/eventService";
 import { markPaymentAsPaid, rejectPayment, waivePayment } from "../services/paymentService";
 import { updateSong } from "../services/songService";
@@ -204,6 +208,78 @@ function AdminRegistrations() {
         }
     };
 
+    // ==========================================================
+    // REMOVE A REGISTRATION - shows exactly what will be deleted
+    // first (preview from the server), then removes it.
+    // ==========================================================
+
+    const [notice, setNotice] = useState("");
+
+    const handleRemove = async row => {
+        const rowKey = `remove:${row.singer_id}:${row.event_id}`;
+
+        setActionId(rowKey);
+        setError("");
+        setNotice("");
+
+        try {
+            const { preview } = await previewRegistrationRemoval(row.singer_id, row.event_id);
+
+            const lines = [];
+
+            preview.payments.forEach(payment => {
+                const amount = payment.amount > 0 ? ` ₹${payment.amount}` : " ₹0";
+                const wallet = payment.wallet_amount > 0
+                    ? ` (₹${payment.wallet_amount} from their wallet goes back to their wallet)`
+                    : "";
+                lines.push(`• Payment: ${payment.payment_type === "Walk-in" ? "Walk-in, " : ""}${payment.status}${amount}${wallet}`);
+            });
+
+            if (preview.songs > 0) lines.push(`• ${preview.songs} song${preview.songs === 1 ? "" : "s"} and their song requests`);
+
+            if (preview.pairings.length > 0) {
+                lines.push(`• ${preview.pairings.length} pairing${preview.pairings.length === 1 ? "" : "s"} (partners go back to "not paired"):`);
+                preview.pairings.slice(0, 8).forEach(pairing => {
+                    lines.push(`     - ${pairing.song}${pairing.partner ? ` with ${pairing.partner}` : ""} (${pairing.status})`);
+                });
+                if (preview.pairings.length > 8) lines.push(`     - …and ${preview.pairings.length - 8} more`);
+            }
+
+            if (preview.has_draft) lines.push("• Their saved (unpaid) song list");
+            if (preview.on_roster) lines.push("• Their Final List entry");
+
+            const confirmed = window.confirm(
+                `Remove ${preview.singer} from ${preview.event}?\n\n` +
+                `This permanently deletes:\n${lines.length ? lines.join("\n") : "• Nothing else is linked"}\n\n` +
+                "Their singer account and other events are kept.\nThis cannot be undone."
+            );
+
+            if (!confirmed) return;
+
+            const paid = preview.payments.find(payment => payment.status === "Paid" && payment.amount > 0);
+
+            if (paid && !window.confirm(
+                `⚠️ ${preview.singer} has PAID ₹${paid.amount} for ${preview.event}.\n\n` +
+                "Removing does not refund them - settle any money separately.\n\nRemove anyway?"
+            )) {
+                return;
+            }
+
+            const result = await removeRegistration(row.singer_id, row.event_id);
+
+            setNotice(result.message || `${preview.singer} has been removed.`);
+            await loadOverview();
+        }
+        catch (requestError) {
+            console.error("Remove registration error:", requestError);
+            setError(requestError.message || "Unable to remove this registration.");
+            await loadOverview();
+        }
+        finally {
+            setActionId(null);
+        }
+    };
+
     const handleCellClick = (songId, currentTitle) => {
         if (!songId) {
             return;
@@ -392,6 +468,18 @@ function AdminRegistrations() {
                                                     />
                                                 </div>
                                             )}
+
+                                            <div className="payment-action-row">
+                                                <button
+                                                    type="button"
+                                                    className="payment-action-btn remove-registration"
+                                                    disabled={Boolean(actionId)}
+                                                    title={`Remove ${row.singer_name} from ${row.event_name}`}
+                                                    onClick={() => handleRemove(row)}
+                                                >
+                                                    {actionId === `remove:${row.singer_id}:${row.event_id}` ? "..." : "🗑 Remove"}
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 );
@@ -427,6 +515,7 @@ function AdminRegistrations() {
                 </div>
 
                 {error && <div className="admin-dashboard-error">⚠️ {error}</div>}
+                {notice && <div className="registration-removed-notice">✅ {notice}</div>}
 
                 {loading ? (
                     <div className="admin-dashboard-empty">Loading singer overview...</div>

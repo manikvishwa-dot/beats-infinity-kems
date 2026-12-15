@@ -520,7 +520,39 @@ const getMaggieAuditAllEvents = async () => {
 };
 
 
+// ==========================================================
+// REMOVE A REGISTRATION (one singer from one event)
+//
+// previewRegistrationRemoval - what would be removed (no change)
+// removeRegistration         - removes it
+// ==========================================================
+
+const previewRegistrationRemoval = async (singerId, eventId) => {
+
+    const response = await fetch(
+        `${API_BASE_URL}/registrations/${encodeURIComponent(singerId)}/${encodeURIComponent(eventId)}/removal`,
+        { headers: { ...getAuthHeader() } }
+    );
+
+    return handleResponse(response);
+
+};
+
+const removeRegistration = async (singerId, eventId) => {
+
+    const response = await fetch(
+        `${API_BASE_URL}/registrations/${encodeURIComponent(singerId)}/${encodeURIComponent(eventId)}`,
+        { method: "DELETE", headers: { ...getAuthHeader() } }
+    );
+
+    return handleResponse(response);
+
+};
+
+
 export {
+    previewRegistrationRemoval,
+    removeRegistration,
     getAllSingers,
     getSingersOverview,
     getPairingSuggestions,

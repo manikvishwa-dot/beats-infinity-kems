@@ -35,6 +35,10 @@ const {
 
 const { getDashboardOverview } = require("../../controllers/v1/adminInsightsController");
 const {
+    previewRemoval,
+    removeRegistration
+} = require("../../controllers/v1/registrationRemovalController");
+const {
     getPoolOverview,
     decideRequest
 } = require("../../controllers/v1/songPoolController");
@@ -55,6 +59,26 @@ router.get(
     "/singers-overview",
     requireAdmin,
     getSingersOverview
+);
+
+
+// ==========================================================
+// REMOVE A REGISTRATION (one singer, one event)
+//
+// GET    /api/v1/admin/registrations/:singerId/:eventId/removal   preview, changes nothing
+// DELETE /api/v1/admin/registrations/:singerId/:eventId
+// ==========================================================
+
+router.get(
+    "/registrations/:singerId/:eventId/removal",
+    requireAdmin,
+    previewRemoval
+);
+
+router.delete(
+    "/registrations/:singerId/:eventId",
+    requireAdmin,
+    removeRegistration
 );
 
 

@@ -15,6 +15,10 @@ import "./FinalPairingList.css";
 
 const describe = value => {
     if (!value) return "";
+    if (value.singer && value.removed) {
+        const pairs = Number(value.pairings_removed || 0);
+        return `${value.singer} (${value.gender || "singer"}) removed from the event${pairs ? ` - ${pairs} pairing${pairs === 1 ? "" : "s"} removed` : ""}`;
+    }
     if (value.singer) {
         return `${value.singer} (${value.gender || "singer"}) added to the event${value.new_registration ? " - newly registered" : ""}`;
     }
@@ -191,7 +195,7 @@ function PairingChangeLog({ eventId, onRolledBack }) {
                                         <td>{formatWhen(entry.created_at)}</td>
                                         <td>
                                             <span className={`change-log-action ${entry.action}`}>
-                                                {entry.action === "singer_added" ? "singer added" : entry.action}
+                                                {entry.action === "singer_added" ? "singer added" : entry.action === "singer_removed" ? "singer removed" : entry.action}
                                             </span>
                                         </td>
                                         <td>
