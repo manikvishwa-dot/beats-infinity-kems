@@ -57,9 +57,16 @@ const comparable = rows => JSON.stringify(
 const ADD_SINGER = "__add_singer__";
 
 // Only this event's singers, then "+ Add a singer..." last
-function SingerSelect({ value, singers, onChange, onAddSinger, emptyLabel, ariaLabel }) {
+// singers      - this column's own gender (listed first)
+// otherSingers - the other gender, offered in their own group so
+//                two men / two women can sing a song together
+function SingerSelect({ value, singers, otherSingers = [], otherLabel, onChange, onAddSinger, emptyLabel, ariaLabel }) {
 
     const inEvent = singers.filter(singer => singer.in_event || singer.id === value);
+    const othersInEvent = otherSingers.filter(singer =>
+        (singer.in_event || singer.id === value) &&
+        !inEvent.some(own => own.id === singer.id)
+    );
 
     return (
         <select
@@ -82,6 +89,16 @@ function SingerSelect({ value, singers, onChange, onAddSinger, emptyLabel, ariaL
                     {singer.singer_name}
                 </option>
             ))}
+
+            {othersInEvent.length > 0 && (
+                <optgroup label={otherLabel}>
+                    {othersInEvent.map(singer => (
+                        <option key={singer.id} value={singer.id}>
+                            {singer.singer_name}
+                        </option>
+                    ))}
+                </optgroup>
+            )}
 
             <option value={ADD_SINGER}>＋ Add a singer...</option>
         </select>
@@ -191,10 +208,10 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
         [singers]
     );
 
-    // A dropdown's list plus whoever is picked in it, so a man on a
-    // two-men song still shows in the second column
-    const withCurrent = (list, id) =>
-        !id || list.some(singer => singer.id === id)
+    // A dropdown's list plus whoever is picked in it when they're in
+    // neither gender group (e.g. no gender set), so they still show
+    const withCurrent = (list, id, otherList) =>
+        !id || list.some(singer => singer.id === id) || otherList.some(singer => singer.id === id)
             ? list
             : [...list, ...singers.filter(singer => singer.id === id)];
 
@@ -300,12 +317,32 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                     row.male_singer_id || row.female_singer_id ||
                     row.song_title.trim() || row.movie.trim()
                 )
-                .map(({ ref, male_singer_id, female_singer_id, song_title, movie }) => ({
-                    ref, male_singer_id, female_singer_id, song_title, movie,
-                    // Two men / two women together - confirmed on upload
-                    same_gender: Boolean(male_singer_id && female_singer_id) &&
-                        normalize(genderById.get(male_singer_id)) === normalize(genderById.get(female_singer_id))
-                }));
+                .map(({ ref, male_singer_id, female_singer_id, song_title, movie }) => {
+
+                    // Either dropdown can now hold either gender. Put a
+                    // man + woman pair (or a lone singer) back in the
+                    // male / female columns the server expects.
+                    let first = male_singer_id;
+                    let second = female_singer_id;
+                    const genderOf = id => normalize(genderById.get(id));
+
+                    if (first && second && genderOf(first) === "female" && genderOf(second) === "male") {
+                        [first, second] = [second, first];
+                    }
+                    else if (first && !second && genderOf(first) === "female") {
+                        [first, second] = ["", first];
+                    }
+                    else if (second && !first && genderOf(second) === "male") {
+                        [first, second] = [second, ""];
+                    }
+
+                    return {
+                        ref, male_singer_id: first, female_singer_id: second, song_title, movie,
+                        // Two men / two women singing it together
+                        same_gender: Boolean(first && second) && genderOf(first) === genderOf(second)
+                    };
+
+                });
 
             const result = await saveFinalPairingList(eventId, payload);
 
@@ -800,7 +837,9 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                     <td>
                                         <SingerSelect
                                             value={row.male_singer_id}
-                                            singers={withCurrent(maleSingers, row.male_singer_id)}
+                                            singers={withCurrent(maleSingers, row.male_singer_id, femaleSingers)}
+                                            otherSingers={femaleSingers}
+                                            otherLabel="Female singers - for a two-women duet"
                                             emptyLabel={row.female_singer_id ? "★ Solo" : "Select male singer"}
                                             ariaLabel={`Row ${index + 1} male singer`}
                                             onChange={value => updateRow(row.key, "male_singer_id", value)}
@@ -810,7 +849,9 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                     <td>
                                         <SingerSelect
                                             value={row.female_singer_id}
-                                            singers={withCurrent(femaleSingers, row.female_singer_id)}
+                                            singers={withCurrent(femaleSingers, row.female_singer_id, maleSingers)}
+                                            otherSingers={maleSingers}
+                                            otherLabel="Male singers - for a two-men duet"
                                             emptyLabel={row.male_singer_id ? "★ Solo" : "Select female singer"}
                                             ariaLabel={`Row ${index + 1} female singer`}
                                             onChange={value => updateRow(row.key, "female_singer_id", value)}
