@@ -39,9 +39,10 @@ const API_URL =
     API_V1_URL;
 
 
-// 6 duet songs are required (sent to pairing). Male singers may
-// also add 1 optional solo, which is stored separately and never
-// paired. Female singers have duets only.
+// 6 songs IN ALL. Women: 6 duets. Men: duets + male duets (sung
+// together with another man) + 1 optional solo, adding up to 6.
+// Male duets and the solo are stored apart from the duets, so
+// man + woman pairing never sees them.
 const MAX_SONGS =
     6;
 
@@ -50,6 +51,15 @@ const MAX_PREFERRED =
     2;
 
 const isSolo = item => item?.kind === "solo";
+
+// Two men singing one song together (male singers only)
+const isMaleDuet = item => item?.kind === "male_duet";
+
+// A man + woman duet - the only kind matched with the opposite gender
+const isDuet = item => !isSolo(item) && !isMaleDuet(item);
+
+const kindOf = kind =>
+    kind === "solo" || kind === "male_duet" ? kind : "duet";
 
 const songKey = (title, movie) =>
     `${String(title || "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${String(movie || "").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
@@ -666,6 +676,46 @@ const objectKeys = [
                 }
 
 
+                // Male duets also live on the payment, like the solo
+                const maleDuetIds =
+                    Array.isArray(paidPayment?.male_duet_song_ids)
+                        ? paidPayment.male_duet_song_ids
+                        : [];
+
+                for (const maleDuetId of maleDuetIds) {
+
+                    try {
+
+                        const maleResponse =
+                            await fetch(`${API_URL}/songs/${maleDuetId}`);
+
+                        const maleData =
+                            await maleResponse.json();
+
+                        if (maleResponse.ok && maleData.song) {
+
+                            validSongs.push({
+                                requestId: `male-duet-${maleDuetId}`,
+                                kind: "male_duet",
+                                songId: String(maleDuetId),
+                                status: "Submitted",
+                                requestedAt: null,
+                                notes: null,
+                                song: normalizeSong(maleData.song)
+                            });
+
+                        }
+
+                    }
+                    catch (maleError) {
+
+                        console.error("Unable to load male duet song:", maleError);
+
+                    }
+
+                }
+
+
                 setSelectedSongs(
                     validSongs
                 );
@@ -766,7 +816,7 @@ const objectKeys = [
 
             if (
                 !Array.isArray(pending?.songs) ||
-                pending.songs.filter(item => item.kind !== "solo").length !== MAX_SONGS
+                pending.songs.length !== MAX_SONGS
             ) {
                 return false;
             }
@@ -798,9 +848,9 @@ const objectKeys = [
                             item.requestId ||
                             `pending-${item.songId}`,
                         kind:
-                            item.kind === "solo" ? "solo" : "duet",
+                            kindOf(item.kind),
                         preferred:
-                            item.kind !== "solo" && Boolean(item.preferred),
+                            kindOf(item.kind) === "duet" && Boolean(item.preferred),
                         fromPool:
                             Boolean(item.fromPool),
                         pairingId:
@@ -875,6 +925,8 @@ const objectKeys = [
 
     const [pool, setPool] = useState({
         songs: [],
+        // Other men's male duets a man can join
+        maleDuets: [],
         fromGender: null,
         limit: 3,
         used: 0,
@@ -887,7 +939,7 @@ const objectKeys = [
 
     const poolItem = request => ({
         requestId: `pool-${request.pairing_id}`,
-        kind: "duet",
+        kind: request.kind === "male_duet" ? "male_duet" : "duet",
         fromPool: true,
         pairingId: request.pairing_id,
         poolStatus: request.status,
@@ -922,6 +974,7 @@ const objectKeys = [
 
             setPool({
                 songs: result.songs || [],
+                maleDuets: result.male_duets || [],
                 fromGender: result.from_gender,
                 limit: result.limit || 3,
                 used: result.used || 0,
@@ -960,7 +1013,8 @@ const objectKeys = [
 
     };
 
-    const handlePoolSelect = async song => {
+    // kind "male_duet" = joining another man's male duet
+    const handlePoolSelect = async (song, kind = "duet") => {
 
         if (submissionComplete) return;
 
@@ -976,9 +1030,9 @@ const objectKeys = [
 
         try {
 
-            const result = await selectPoolSong(singerId, song.song_id);
+            const result = await selectPoolSong(singerId, song.song_id, kind);
 
-            setSelectedSongs(current => [...current, poolItem(result.request)]);
+            setSelectedSongs(current => [...current, poolItem({ kind, ...result.request })]);
             setPoolMessage({ type: "success", text: result.message });
 
         }
@@ -1021,7 +1075,7 @@ const objectKeys = [
             requestId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${localId}`,
             songId: localId,
             kind,
-            preferred: kind !== "solo" && Boolean(preferred),
+            preferred: kind === "duet" && Boolean(preferred),
             status: "Selected",
             requestedAt: null,
             notes: null,
@@ -1033,7 +1087,8 @@ const objectKeys = [
                 artist: "",
                 provider: "Beats Infinity",
                 thumbnail: "",
-                isDuet: kind !== "solo"
+                isDuet: kind !== "solo",
+                isMaleDuet: kind === "male_duet"
             }
         };
 
@@ -1049,8 +1104,8 @@ const objectKeys = [
             .map(item => ({
                 title: item.song.title,
                 movie: item.song.movie || "",
-                kind: isSolo(item) ? "solo" : "duet",
-                preferred: !isSolo(item) && Boolean(item.preferred)
+                kind: kindOf(item.kind),
+                preferred: isDuet(item) && Boolean(item.preferred)
             })),
         preferredPool: items
             .filter(item => item.fromPool && item.preferred && item.pairingId)
@@ -1074,18 +1129,20 @@ const objectKeys = [
             setSelectedSongs(current => {
 
                 const have = new Set(current.map(item => songKey(item.song?.title, item.song?.movie)));
-                let duets = current.filter(item => !isSolo(item)).length;
+                // 6 songs in all, at most 1 solo
+                let total = current.length;
                 let hasSolo = current.some(isSolo);
 
                 const restored = [];
 
                 (draft.songs || []).forEach(saved => {
-                    const kind = saved.kind === "solo" ? "solo" : "duet";
+                    const kind = kindOf(saved.kind);
                     const key = songKey(saved.title, saved.movie);
                     if (!saved.title || have.has(key)) return;
-                    if (kind === "solo" ? hasSolo : duets >= MAX_SONGS) return;
+                    if (total >= MAX_SONGS || (kind === "solo" && hasSolo)) return;
                     have.add(key);
-                    if (kind === "solo") hasSolo = true; else duets += 1;
+                    total += 1;
+                    if (kind === "solo") hasSolo = true;
                     restored.push(makeTypedItem({ ...saved, kind }));
                 });
 
@@ -1183,8 +1240,18 @@ const objectKeys = [
                 return "You've already added this song.";
             }
 
-            const duetsSoFar =
-                selectedSongs.filter(item => !isSolo(item)).length;
+            // 6 songs in all - duets, male duets and the solo together
+            if (selectedSongs.length >= MAX_SONGS) {
+
+                return `You've already added all ${MAX_SONGS} songs.`;
+
+            }
+
+            if (kind === "male_duet" && !isMaleSinger) {
+
+                return "Male duets are only for male singers.";
+
+            }
 
             if (kind === "solo") {
 
@@ -1195,11 +1262,6 @@ const objectKeys = [
                 if (selectedSongs.some(isSolo)) {
                     return "You've already added your solo song.";
                 }
-
-            }
-            else if (duetsSoFar >= MAX_SONGS) {
-
-                return `You've already added all ${MAX_SONGS} duet songs.`;
 
             }
 
@@ -1274,12 +1336,12 @@ const objectKeys = [
 
             const item = selectedSongs.find(entry => entry.requestId === requestId);
 
-            if (!item || isSolo(item)) {
+            if (!item || !isDuet(item)) {
                 return;
             }
 
             const starredCount =
-                selectedSongs.filter(entry => !isSolo(entry) && entry.preferred).length;
+                selectedSongs.filter(entry => isDuet(entry) && entry.preferred).length;
 
             if (!item.preferred && starredCount >= MAX_PREFERRED) {
                 setPreferredNotice(
@@ -1448,16 +1510,16 @@ const objectKeys = [
             setSubmissionError("");
 
 
-            const duetTotal =
-                selectedSongs.filter(item => !isSolo(item)).length;
+            const songTotal =
+                selectedSongs.length;
 
             if (
-                duetTotal !==
+                songTotal !==
                 MAX_SONGS
             ) {
 
                 setSubmissionError(
-                    `Please add all ${MAX_SONGS} duet songs before submitting. You currently have ${duetTotal}/${MAX_SONGS}.`
+                    `Please add all ${MAX_SONGS} songs before submitting. You currently have ${songTotal}/${MAX_SONGS}.`
                 );
 
                 return;
@@ -1521,14 +1583,14 @@ const objectKeys = [
     const submitSongsForPairing =
     async () => {
 
-        const duetTotal =
-            selectedSongs.filter(item => !isSolo(item)).length;
+        const songTotal =
+            selectedSongs.length;
 
         if (
-            duetTotal !== MAX_SONGS
+            songTotal !== MAX_SONGS
         ) {
             setSubmissionError(
-                `Please add all ${MAX_SONGS} duet songs before continuing. You currently have ${duetTotal}/${MAX_SONGS}.`
+                `Please add all ${MAX_SONGS} songs before continuing. You currently have ${songTotal}/${MAX_SONGS}.`
             );
 
             return;
@@ -1714,11 +1776,9 @@ const objectKeys = [
                             requestId:
                                 `payment-${Date.now()}-${index}`,
                             kind:
-                                isSolo(item.localItem)
-                                    ? "solo"
-                                    : "duet",
+                                kindOf(item.localItem.kind),
                             preferred:
-                                !isSolo(item.localItem) &&
+                                isDuet(item.localItem) &&
                                 Boolean(item.localItem.preferred),
                             fromPool:
                                 Boolean(item.localItem.fromPool),
@@ -1787,17 +1847,22 @@ const objectKeys = [
     // RENDER
     // ==========================================================
 
-    const duetSongs = selectedSongs.filter(item => !isSolo(item));
+    const duetSongs = selectedSongs.filter(isDuet);
+    const maleDuetSongs = selectedSongs.filter(isMaleDuet);
     const soloSong = selectedSongs.find(isSolo) || null;
 
-    const remaining = Math.max(MAX_SONGS - duetSongs.length, 0);
-    const progressPercent = Math.min((duetSongs.length / MAX_SONGS) * 100, 100);
+    // 6 songs in all - duets + male duets + the solo
+    const songTotal = selectedSongs.length;
+    const songsFull = songTotal >= MAX_SONGS;
+
+    const remaining = Math.max(MAX_SONGS - songTotal, 0);
+    const progressPercent = Math.min((songTotal / MAX_SONGS) * 100, 100);
 
     const starredCount = duetSongs.filter(item => item.preferred).length;
 
     const renderStar = item => {
 
-        if (isSolo(item)) {
+        if (!isDuet(item)) {
             return null;
         }
 
@@ -1892,7 +1957,7 @@ const objectKeys = [
             actionDisabled: submissionComplete || isRemoving,
             actionVariant: "danger",
             statusLabel: isSubmitted
-                ? isSolo(item) ? "Submitted (solo)" : "Submitted for pairing"
+                ? isSolo(item) ? "Submitted (solo)" : isMaleDuet(item) ? "Submitted (male duet)" : "Submitted for pairing"
                 : item.fromPool
                     ? item.poolStatus === "Approved"
                         ? "From Available Songs · approved"
@@ -1915,8 +1980,7 @@ const objectKeys = [
                 <div className="my-songs-panel-header">
                     <h2>My Songs</h2>
                     <span className="my-songs-panel-count">
-                        {duetSongs.length}/{MAX_SONGS} duets
-                        {isMaleSinger ? ` · ${soloSong ? 1 : 0}/1 solo` : ""}
+                        {songTotal}/{MAX_SONGS} songs
                     </span>
                 </div>
 
@@ -1926,7 +1990,7 @@ const objectKeys = [
 
                 <p className="song-search-hint">
                     {isMaleSinger
-                        ? `Add ${MAX_SONGS} duet songs - up to ${pool.limit} from Available Songs for Pairing, the rest typed in. You can also add 1 solo song (optional).`
+                        ? `Add ${MAX_SONGS} songs in all - duets (up to ${pool.limit} from Available Songs for Pairing), male duets to sing with another man, and 1 solo if you like.`
                         : `Add ${MAX_SONGS} duet songs - up to ${pool.limit} from Available Songs for Pairing, the rest typed in.`}
                     {" "}More choices help us find you the best duet partners.
                 </p>
@@ -1942,6 +2006,7 @@ const objectKeys = [
                 )}
 
                 {!loadingSelectedSongs && duetSongs.length > 0 && (
+
 
                     <>
 
@@ -1961,6 +2026,20 @@ const objectKeys = [
 
                         <div className="song-row-list">
                             {duetSongs.map(item => renderSelectedRow(item))}
+                        </div>
+
+                    </>
+
+                )}
+
+                {!loadingSelectedSongs && maleDuetSongs.length > 0 && (
+
+                    <>
+
+                        <h3 className="my-songs-group-title">Male duets (with another male singer)</h3>
+
+                        <div className="song-row-list">
+                            {maleDuetSongs.map(item => renderSelectedRow(item))}
                         </div>
 
                     </>
@@ -2001,11 +2080,11 @@ const objectKeys = [
                                 type="button"
                                 className="proceed-payment-btn"
                                 onClick={openSubmitDialog}
-                                disabled={submittingSongs || duetSongs.length !== MAX_SONGS}
+                                disabled={submittingSongs || songTotal !== MAX_SONGS}
                             >
-                                {duetSongs.length === MAX_SONGS
+                                {songTotal === MAX_SONGS
                                     ? "Proceed to Payment"
-                                    : `Add ${remaining} more duet song${remaining === 1 ? "" : "s"} to continue`}
+                                    : `Add ${remaining} more song${remaining === 1 ? "" : "s"} to continue`}
                             </button>
 
                         </>
@@ -2036,12 +2115,24 @@ const objectKeys = [
                         fromGender={pool.fromGender}
                         limit={pool.limit}
                         used={pool.used}
-                        duetsFull={duetSongs.length >= MAX_SONGS}
+                        duetsFull={songsFull}
                         myTitles={new Set(selectedSongs.map(item => String(item.song?.title || "").trim().toLowerCase()))}
                         busySongId={poolBusyId}
                         rejected={pool.rejected}
                         onSelect={handlePoolSelect}
                     />
+
+                    {isMaleSinger && (
+                        <AvailableSongs
+                            variant="male_duet"
+                            songs={pool.maleDuets}
+                            duetsFull={songsFull}
+                            myTitles={new Set(selectedSongs.map(item => String(item.song?.title || "").trim().toLowerCase()))}
+                            busySongId={poolBusyId}
+                            rejected={[]}
+                            onSelect={song => handlePoolSelect(song, "male_duet")}
+                        />
+                    )}
 
                 </div>
 
@@ -2063,14 +2154,14 @@ const objectKeys = [
 
                     <SongPicker
                         isMale={isMaleSinger}
-                        duetCount={duetSongs.length}
-                        duetLimit={MAX_SONGS}
+                        songCount={songTotal}
+                        songLimit={MAX_SONGS}
                         hasSolo={Boolean(soloSong)}
                         disabled={submittingSongs}
                         onAdd={addPickedSong}
                     />
 
-                    {duetSongs.length >= MAX_SONGS && (!isMaleSinger || soloSong) && (
+                    {songsFull && (
                         <p className="song-search-hint">
                             ✅ All songs added - tap Proceed to Payment above.
                         </p>
@@ -2091,8 +2182,12 @@ const objectKeys = [
 
                 <DialogContent>
                     <p>
-                        You're about to lock in your {duetSongs.length} duet songs
-                        {soloSong ? " and 1 solo song" : ""} for payment and pairing.
+                        You're about to lock in your {songTotal} songs
+                        ({[
+                            duetSongs.length ? `${duetSongs.length} duet${duetSongs.length === 1 ? "" : "s"}` : "",
+                            maleDuetSongs.length ? `${maleDuetSongs.length} male duet${maleDuetSongs.length === 1 ? "" : "s"}` : "",
+                            soloSong ? "1 solo" : ""
+                        ].filter(Boolean).join(" + ")}) for payment and pairing.
                     </p>
                     <p>Make sure your selection is correct - it can't be changed after this.</p>
 
@@ -2110,7 +2205,7 @@ const objectKeys = [
                     <Button
                         variant="contained"
                         onClick={submitSongsForPairing}
-                        disabled={submittingSongs || duetSongs.length !== MAX_SONGS}
+                        disabled={submittingSongs || songTotal !== MAX_SONGS}
                     >
                         {submittingSongs ? "Submitting..." : "Proceed to Payment"}
                     </Button>

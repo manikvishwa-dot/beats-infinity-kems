@@ -32,10 +32,11 @@ const getJson = async (url) => {
 };
 
 
+// songCount / songLimit - every song so far, all kinds (6 in all)
 function SongPicker({
     isMale,
-    duetCount,
-    duetLimit,
+    songCount,
+    songLimit,
     hasSolo,
     disabled,
     onAdd
@@ -65,16 +66,14 @@ function SongPicker({
 
     const movieInputRef = useRef(null);
 
-    const duetsFull = duetCount >= duetLimit;
+    const songsFull = songCount >= songLimit;
     const soloAllowed = isMale && !hasSolo;
 
     // Keep the type valid as the limits change
     const effectiveKind =
-        kind === "solo" && !soloAllowed
+        (kind === "solo" && !soloAllowed) || (kind === "male_duet" && !isMale)
             ? "duet"
-            : kind === "duet" && duetsFull && soloAllowed
-                ? "solo"
-                : kind;
+            : kind;
 
 
     // ------------------------------------------------------
@@ -331,9 +330,7 @@ function SongPicker({
 
     };
 
-    const nothingLeftToAdd = duetsFull && !soloAllowed;
-
-    if (nothingLeftToAdd) {
+    if (songsFull) {
         return null;
     }
 
@@ -493,9 +490,21 @@ function SongPicker({
                         aria-checked={effectiveKind === "duet"}
                         className={`song-picker-kind-btn ${effectiveKind === "duet" ? "selected" : ""}`}
                         onClick={() => setKind("duet")}
-                        disabled={disabled || duetsFull}
+                        disabled={disabled}
                     >
-                        Duet {duetsFull ? "(all 6 added)" : ""}
+                        Duet
+                    </button>
+
+                    <button
+                        type="button"
+                        role="radio"
+                        aria-checked={effectiveKind === "male_duet"}
+                        className={`song-picker-kind-btn ${effectiveKind === "male_duet" ? "selected" : ""}`}
+                        onClick={() => setKind("male_duet")}
+                        disabled={disabled}
+                        title="A song to sing together with another male singer"
+                    >
+                        Male duet
                     </button>
 
                     <button
@@ -524,7 +533,13 @@ function SongPicker({
                 onClick={handleAdd}
                 disabled={disabled || adding || !title.trim()}
             >
-                {adding ? "Checking…" : effectiveKind === "solo" ? "Add as my solo" : "Add to my duet songs"}
+                {adding
+                    ? "Checking…"
+                    : effectiveKind === "solo"
+                        ? "Add as my solo"
+                        : effectiveKind === "male_duet"
+                            ? "Add as a male duet"
+                            : "Add to my duet songs"}
             </button>
 
         </div>

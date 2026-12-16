@@ -19,7 +19,7 @@ const { getActiveEventId } = require("../../utils/activeEvent");
 // the draft comes back so they don't have to retype everything.
 // ==========================================================
 
-const MAX_DRAFT_SONGS = 7;      // 6 duets + 1 solo
+const MAX_DRAFT_SONGS = 7;      // 6 songs in all (7 kept for lists saved under the old 6 duets + 1 solo rule)
 const MAX_PREFERRED_POOL = 3;
 const MAX_TEXT = 200;
 
@@ -90,7 +90,7 @@ const cleanSongs = songs => {
 
         const title = cleanText(song?.title).slice(0, MAX_TEXT);
         const movie = cleanText(song?.movie).slice(0, MAX_TEXT);
-        const kind = song?.kind === "solo" ? "solo" : "duet";
+        const kind = ["solo", "male_duet"].includes(song?.kind) ? song.kind : "duet";
 
         if (!title) throw httpError(400, "Every song needs a title.");
 

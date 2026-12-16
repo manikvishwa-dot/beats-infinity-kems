@@ -30,6 +30,11 @@ const STATUS_META = {
         className: "pending",
         note: "Pairing starts once the admin confirms your payment."
     },
+    "Waiting for Partner": {
+        icon: "🎤",
+        className: "pending",
+        note: "Your male duet is open for another male singer to join."
+    },
     "Payment Rejected": {
         icon: "⚠️",
         className: "rejected",
@@ -329,6 +334,9 @@ function PairingStatus({ singerId }) {
                                         {song.song_title}
                                         {song.movie && (
                                             <span className="waiting-movie"> · {song.movie}</span>
+                                        )}
+                                        {song.male_duet && (
+                                            <span className="waiting-movie"> · Male duet</span>
                                         )}
                                     </span>
 

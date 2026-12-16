@@ -87,8 +87,8 @@ const validateSongSelection = (songIds) => {
         return "selected_song_ids must be an array.";
     }
 
-    if (songIds.length < 1 || songIds.length > REQUIRED_SONG_COUNT) {
-        return `Between 1 and ${REQUIRED_SONG_COUNT} songs are required.`;
+    if (songIds.length > REQUIRED_SONG_COUNT) {
+        return `At most ${REQUIRED_SONG_COUNT} duet songs are allowed.`;
     }
 
     const normalized = normalizeSongIds(songIds);
@@ -112,10 +112,16 @@ const createPayment = async (req, res) => {
             singer_id,
             selected_song_ids,
             solo_song_id,
-            preferred_song_ids
+            preferred_song_ids,
+            male_duet_song_ids
         } = req.body || {};
 
         const soloSongId = cleanString(solo_song_id) || null;
+
+        // MALE DUETS - two men singing one song together. Kept out
+        // of selected_song_ids (like the solo), so man + woman
+        // pairing never sees them.
+        const maleDuetSongIds = normalizeSongIds(male_duet_song_ids);
 
         if (!singer_id) {
             return res.status(400).json({
@@ -137,6 +143,26 @@ const createPayment = async (req, res) => {
         const songIds = normalizeSongIds(
             selected_song_ids
         );
+
+        // 6 SONGS IN ALL - duets + male duets + the optional solo
+        const totalSongs =
+            songIds.length + maleDuetSongIds.length + (soloSongId ? 1 : 0);
+
+        if (totalSongs !== REQUIRED_SONG_COUNT) {
+            return res.status(400).json({
+                success: false,
+                message: `Exactly ${REQUIRED_SONG_COUNT} songs are required in all (duets, male duets and solo) - you have ${totalSongs}.`
+            });
+        }
+
+        if (
+            maleDuetSongIds.some(id => songIds.includes(id) || id === soloSongId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "A song can only be in one section (duet, male duet or solo)."
+            });
+        }
 
         // ------------------------------------------------------
         // PREFERRED (★) - up to 2 of the duets, optional
@@ -197,6 +223,16 @@ const createPayment = async (req, res) => {
         // OPTIONAL SOLO - male singers only, not one of the duets
         // ------------------------------------------------------
 
+        if (
+            maleDuetSongIds.length > 0 &&
+            String(singer.gender || "").toLowerCase() !== "male"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Male duets are only for male singers."
+            });
+        }
+
         if (soloSongId) {
 
             if (String(singer.gender || "").toLowerCase() !== "male") {
@@ -219,9 +255,11 @@ const createPayment = async (req, res) => {
         // VERIFY ALL SONGS EXIST
         // ------------------------------------------------------
 
-        const allSongIds = soloSongId
-            ? [...songIds, soloSongId]
-            : songIds;
+        const allSongIds = [
+            ...songIds,
+            ...maleDuetSongIds,
+            ...(soloSongId ? [soloSongId] : [])
+        ];
 
         const {
             data: songs,
@@ -340,7 +378,10 @@ const createPayment = async (req, res) => {
             status: "Pending",
             selected_song_ids: songIds,
             solo_song_id: soloSongId,
-            event_id: eventId
+            event_id: eventId,
+            // Only sent when there are male duets, so payments still
+            // save before the male-duets migration has been run
+            ...(maleDuetSongIds.length > 0 ? { male_duet_song_ids: maleDuetSongIds } : {})
         };
 
         const insertPayment = row => supabase
@@ -363,6 +404,14 @@ const createPayment = async (req, res) => {
         if (paymentError && /preferred_song_ids/i.test(paymentError.message || "")) {
             console.warn("CREATE PAYMENT: preferred_song_ids missing - run 2026-12-08_preferred_songs.sql");
             ({ data: payment, error: paymentError } = await insertPayment(paymentRow));
+        }
+
+        if (paymentError && /male_duet_song_ids/i.test(paymentError.message || "")) {
+            console.error("CREATE PAYMENT: male_duet_song_ids missing - run 2026-12-16_male_duets.sql");
+            return res.status(503).json({
+                success: false,
+                message: "Male duets aren't switched on yet - please contact the organisers."
+            });
         }
 
         if (paymentError) {

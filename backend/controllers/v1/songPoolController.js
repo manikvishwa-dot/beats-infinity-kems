@@ -21,7 +21,8 @@ const { songKey, findBestMatch, isBlocking } = require("../../utils/songMatch");
 // is never changed.
 // ==========================================================
 
-const POOL_LIMIT = 3;
+const POOL_LIMIT = 3;          // women's / men's duets taken from others
+const TOTAL_SONGS = 6;         // every song a singer has, all kinds
 const ACTIVE = ["Pending", "Approved"];
 
 const MESSAGES = {
@@ -32,6 +33,8 @@ const MESSAGES = {
     cancelled: "Pairing cancelled successfully.",
     limit: `You can pick up to ${POOL_LIMIT} songs from Available Songs for Pairing.`,
     sameSinger: "Please select a different song - you have already chosen 1 song from this singer.",
+    maleOnly: "Male duets are only for male singers.",
+    full: `You already have ${TOTAL_SONGS} songs.`,
     locked: "Your songs are already submitted for this event."
 };
 
@@ -94,13 +97,22 @@ const loadEvent = async eventId => {
 
 const loadEventState = async eventId => {
 
-    const { data: payments, error: paymentsError } = await supabase
+    const loadPayments = columns => supabase
         .from("payments")
-        .select("singer_id,status,selected_song_ids,solo_song_id,created_at")
+        .select(columns)
         .eq("event_id", eventId)
         .in("status", ["Pending", "Paid"])
         .or("payment_type.is.null,payment_type.neq.Walk-in")
         .order("created_at", { ascending: false });
+
+    let { data: payments, error: paymentsError } =
+        await loadPayments("singer_id,status,selected_song_ids,solo_song_id,male_duet_song_ids,created_at");
+
+    // Male duets come from a migration - work without them until then
+    if (missingColumn(paymentsError, "male_duet_song_ids")) {
+        ({ data: payments, error: paymentsError } =
+            await loadPayments("singer_id,status,selected_song_ids,solo_song_id,created_at"));
+    }
 
     if (paymentsError) throw paymentsError;
 
@@ -114,7 +126,10 @@ const loadEventState = async eventId => {
             duetIds: Array.isArray(payment.selected_song_ids)
                 ? payment.selected_song_ids.map(String)
                 : [],
-            soloId: payment.solo_song_id || null
+            soloId: payment.solo_song_id || null,
+            maleDuetIds: Array.isArray(payment.male_duet_song_ids)
+                ? payment.male_duet_song_ids.map(String)
+                : []
         });
     });
 
@@ -135,6 +150,7 @@ const loadEventState = async eventId => {
 
     picksBySinger.forEach(picks => {
         picks.duetIds.forEach(id => songIds.add(id));
+        picks.maleDuetIds.forEach(id => songIds.add(id));
         if (picks.soloId) songIds.add(picks.soloId);
     });
 
@@ -223,13 +239,20 @@ const buildCatalogue = ({ picksBySinger, pairings, songMap, singerMap }) => {
 
         if (ownerGender !== "male" && ownerGender !== "female") return;
 
-        picks.duetIds.forEach(songId => {
+        // kind "duet" = man + woman; "male_duet" = two men together
+        const own = [
+            ...picks.duetIds.map(songId => [songId, "duet"]),
+            ...(ownerGender === "male" ? picks.maleDuetIds : []).map(songId => [songId, "male_duet"])
+        ];
+
+        own.forEach(([songId, kind]) => {
 
             const song = songMap.get(songId);
 
             if (!song?.title) return;
 
             pool.push({
+                kind,
                 taken:
                     takenIds.has(songId) ||
                     covered.has(`${ownerId}:${songKey(song.title)}`),
@@ -314,9 +337,14 @@ const myRequests = (state, singerId) =>
         .sort((a, b) => String(b.requested_at || b.created_at).localeCompare(String(a.requested_at || a.created_at)))
         .map(row => {
             const song = state.songMap.get(row.requester_song_id) || state.songMap.get(row.song_id) || {};
+            const sameGender =
+                genderOf(state.singerMap.get(row.male_singer_id)) ===
+                genderOf(state.singerMap.get(row.female_singer_id));
             return {
                 pairing_id: row.id,
                 status: row.status,
+                // "male_duet" = joined another man's male duet
+                kind: sameGender ? "male_duet" : "duet",
                 requester_song_id: row.requester_song_id,
                 title: song.title || "Unknown Song",
                 movie: song.movie || ""
@@ -360,24 +388,40 @@ const getAvailableSongs = async (req, res) => {
 
         const state = await loadEventState(event.id);
         const mine = myRequests(state, singer.id);
-        const used = mine.filter(row => ACTIVE.includes(row.status)).length;
+        const activeMine = mine.filter(row => ACTIVE.includes(row.status));
+        const used = activeMine.filter(row => row.kind !== "male_duet").length;
         const myPicks = state.picksBySinger.get(singer.id);
 
+        const catalogue = buildCatalogue(state);
+
         const songs = groupForDisplay(
-            buildCatalogue(state).filter(entry =>
+            catalogue.filter(entry =>
+                entry.kind === "duet" &&
                 entry.ownerGender === opposite(singer.gender) &&
                 entry.ownerId !== singer.id
             )
         );
+
+        // Other men's male duets - only men see these
+        const maleDuets = singer.gender === "male"
+            ? groupForDisplay(
+                catalogue.filter(entry =>
+                    entry.kind === "male_duet" &&
+                    entry.ownerId !== singer.id
+                )
+            )
+            : [];
 
         return res.status(200).json({
             success: true,
             event_name: event.name,
             from_gender: opposite(singer.gender),
             songs,
+            male_duets: maleDuets,
             my_requests: mine,
             limit: POOL_LIMIT,
             used,
+            male_duet_used: activeMine.length - used,
             locked: Boolean(myPicks),
             message: myPicks ? MESSAGES.locked : null
         });
@@ -412,6 +456,13 @@ const selectSong = async (req, res) => {
 
         if (!songId) throw httpError(400, "song_id is required.");
 
+        // "male_duet" = join another man's male duet
+        const kind = cleanText(req.body?.kind) === "male_duet" ? "male_duet" : "duet";
+
+        if (kind === "male_duet" && singer.gender !== "male") {
+            throw httpError(400, MESSAGES.maleOnly);
+        }
+
         const event = await loadEvent();
 
         if (!event) throw httpError(409, "There's no active event right now.");
@@ -423,8 +474,9 @@ const selectSong = async (req, res) => {
         }
 
         const candidates = buildPool(state).filter(item =>
-            item.ownerGender === opposite(singer.gender) &&
-            item.ownerId !== singer.id
+            item.kind === kind &&
+            item.ownerId !== singer.id &&
+            (kind === "male_duet" || item.ownerGender === opposite(singer.gender))
         );
 
         const clicked = candidates.find(item => item.song_id === songId);
@@ -466,7 +518,15 @@ const selectSong = async (req, res) => {
             throw httpError(409, "You've already picked this song.");
         }
 
-        if (mine.length >= POOL_LIMIT) throw httpError(409, MESSAGES.limit);
+        // Up to 3 man + woman picks; male duet joins don't count
+        // toward the 3, only toward the 6 songs in all
+        const myJoins = mine.filter(row => row.kind === "male_duet").length;
+
+        if (mine.length >= TOTAL_SONGS) throw httpError(409, MESSAGES.full);
+
+        if (kind === "duet" && mine.length - myJoins >= POOL_LIMIT) {
+            throw httpError(409, MESSAGES.limit);
+        }
 
         // The taker's own copy - becomes one of their 6 duets
         const { data: copy, error: copyError } = await supabase
@@ -497,24 +557,30 @@ const selectSong = async (req, res) => {
 
         const singerIsMale = singer.gender === "male";
 
+        // Male duet: the owner's song is the pairing's song, owner in
+        // the first column, the man joining in the second
+        const isJoin = kind === "male_duet";
+
         const { data: pairing, error: pairingError } = await supabase.rpc(
             "request_song_pairing",
             {
                 p_source_song: entry.song_id,
-                p_pair_song: singerIsMale ? copy.id : entry.song_id,
+                p_pair_song: !isJoin && singerIsMale ? copy.id : entry.song_id,
                 p_requester_song: copy.id,
                 p_requester: singer.id,
-                p_male: singerIsMale ? singer.id : entry.ownerId,
-                p_female: singerIsMale ? entry.ownerId : singer.id,
+                p_male: !isJoin && singerIsMale ? singer.id : entry.ownerId,
+                p_female: !isJoin && singerIsMale ? entry.ownerId : singer.id,
                 p_event: event.id,
-                p_limit: POOL_LIMIT
+                // The database counts every pick: joins may go up to the
+                // 6 in all, other picks up to 3 plus the joins already made
+                p_limit: isJoin ? TOTAL_SONGS : POOL_LIMIT + myJoins
             }
         );
 
         if (pairingError) {
             const text = pairingError.message || "";
             if (/SONG_TAKEN|duplicate key|pairings_one_active_pool_request/i.test(text)) throw httpError(409, MESSAGES.taken);
-            if (/LIMIT_REACHED/.test(text)) throw httpError(409, MESSAGES.limit);
+            if (/LIMIT_REACHED/.test(text)) throw httpError(409, isJoin ? MESSAGES.full : MESSAGES.limit);
             if (/SELF_PAIR/.test(text)) throw httpError(409, MESSAGES.gone);
             if (/request_song_pairing/i.test(text) && /function|exist|find/i.test(text)) {
                 throw httpError(503, "Available Songs needs a one-time database update - run backend/migrations/2026-12-08_song_pool.sql in Supabase.");
@@ -530,6 +596,7 @@ const selectSong = async (req, res) => {
             request: {
                 pairing_id: row?.id,
                 status: "Pending",
+                kind,
                 requester_song_id: copy.id,
                 title: copy.title,
                 movie: copy.movie || ""
@@ -636,7 +703,7 @@ const otherSingersPicks = (state, singerId) => {
 
     state.picksBySinger.forEach((entry, ownerId) => {
         if (ownerId === singerId) return;
-        [...entry.duetIds, entry.soloId].filter(Boolean).forEach(id => {
+        [...entry.duetIds, ...entry.maleDuetIds, entry.soloId].filter(Boolean).forEach(id => {
             const song = state.songMap.get(id);
             if (song?.title) picks.push({ ...song, ownerId });
         });

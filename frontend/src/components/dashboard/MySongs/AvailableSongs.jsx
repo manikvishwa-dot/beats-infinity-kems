@@ -17,7 +17,10 @@ import { useMemo, useState } from "react";
 
 const normalize = value => String(value || "").trim().toLowerCase();
 
+// variant "male_duet" = other men's male duets a man can join -
+// no 3-song limit there, only the 6 songs in all
 function AvailableSongs({
+    variant = "duet",
     songs,
     fromGender,
     limit,
@@ -50,31 +53,49 @@ function AvailableSongs({
 
     const availableCount = songs.filter(song => song.status !== "selected").length;
 
-    const limitReached = used >= limit;
+    const isMaleDuets = variant === "male_duet";
+    const limitReached = !isMaleDuets && used >= limit;
     const fromLabel = fromGender === "male" ? "male" : "female";
 
     const blockedReason = limitReached
         ? `You've picked ${limit} songs from this list - type the rest of your duets below.`
         : duetsFull
-            ? "You already have 6 duet songs."
+            ? "You already have all 6 songs."
             : "";
 
     return (
 
         <div className="available-songs">
 
-            <div className="my-songs-panel-header">
-                <h2>Available Songs for Pairing</h2>
-                <span className="my-songs-panel-count">
-                    {used}/{limit} picked
-                </span>
-            </div>
+            {isMaleDuets ? (
+                <>
+                    <div className="my-songs-panel-header">
+                        <h2>Male Duets to Join</h2>
+                    </div>
 
-            <p className="song-search-hint">
-                Duet songs picked by {fromLabel} singers. Pick up to {limit} - each one makes up one of
-                your 6 duets, and you type the rest below. Names stay private; the Beats Infinity team
-                approves every pairing.
-            </p>
+                    <p className="song-search-hint">
+                        Songs other male singers want to sing together with another man. Join one and
+                        it counts as one of your 6 songs (it doesn't use up your
+                        Available Songs picks). Names stay private; the Beats Infinity team approves
+                        every pairing.
+                    </p>
+                </>
+            ) : (
+                <>
+                    <div className="my-songs-panel-header">
+                        <h2>Available Songs for Pairing</h2>
+                        <span className="my-songs-panel-count">
+                            {used}/{limit} picked
+                        </span>
+                    </div>
+
+                    <p className="song-search-hint">
+                        Duet songs picked by {fromLabel} singers. Pick up to {limit} - each one makes up one of
+                        your 6 songs, and you type the rest below. Names stay private; the Beats Infinity team
+                        approves every pairing.
+                    </p>
+                </>
+            )}
 
             {rejected.length > 0 && (
                 <div className="songs-status-banner error">
@@ -146,7 +167,7 @@ function AvailableSongs({
                                             onClick={() => onSelect(song)}
                                             disabled={Boolean(blockedReason) || Boolean(busySongId)}
                                         >
-                                            {busy ? "Selecting…" : "Select This Song"}
+                                            {busy ? "Selecting…" : isMaleDuets ? "Join This Duet" : "Select This Song"}
                                         </button>
                                     </li>
                                 );

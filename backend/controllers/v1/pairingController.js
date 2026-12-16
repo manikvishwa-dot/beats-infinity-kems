@@ -1351,6 +1351,8 @@ const getMyPairing = async (req, res) => {
         // not as "Not Paired".
         let eventName = null;
         let myPaymentStatus = null;
+        // Two-men songs on my payment (kept apart from the duets)
+        let myMaleDuetIds = [];
 
         if (activeEventId) {
 
@@ -1364,7 +1366,7 @@ const getMyPairing = async (req, res) => {
 
                 supabase
                     .from("payments")
-                    .select("status")
+                    .select("*")
                     .eq("singer_id", singerId)
                     .eq("event_id", activeEventId)
                     .order("created_at", { ascending: false })
@@ -1375,6 +1377,10 @@ const getMyPairing = async (req, res) => {
 
             eventName = eventResult.data?.name || null;
             myPaymentStatus = paymentResult.data?.status || null;
+
+            if (Array.isArray(paymentResult.data?.male_duet_song_ids)) {
+                myMaleDuetIds = paymentResult.data.male_duet_song_ids.map(String);
+            }
 
         }
 
@@ -1515,6 +1521,7 @@ const getMyPairing = async (req, res) => {
 
         if (
             mySelections.length === 0 &&
+            myMaleDuetIds.length === 0 &&
             approvedRows.length === 0 &&
             myApprovedSolos.length === 0
         ) {
@@ -1742,11 +1749,72 @@ const getMyPairing = async (req, res) => {
 
             });
 
+        // ----------------------------------------------------
+        // My male duets (two men together) that aren't paired
+        // yet: "Pending" while a join waits for the team,
+        // otherwise waiting for a second male singer.
+        // ----------------------------------------------------
+
+        if (myMaleDuetIds.length > 0 && myGender === "male") {
+
+            // My male duets + the songs of joins still waiting (a join
+            // sits on the other man's copy of the song)
+            const missing = [
+                ...new Set([
+                    ...myMaleDuetIds,
+                    ...(decidedRows || [])
+                        .filter(row => row.status === "Pending")
+                        .map(row => row.song_id)
+                ])
+            ].filter(id => id && !songMap.has(id));
+
+            if (missing.length > 0) {
+                const { data: extra } = await supabase
+                    .from("songs")
+                    .select("id,title,movie,event_id")
+                    .in("id", missing);
+                (extra || []).forEach(song => songMap.set(song.id, song));
+            }
+
+            const pendingTitles = new Set(
+                (decidedRows || [])
+                    .filter(row => row.status === "Pending")
+                    .map(row => normalizeTitle(songMap.get(row.song_id)?.title || ""))
+                    .filter(Boolean)
+            );
+
+            myMaleDuetIds.forEach(songId => {
+
+                const song = songMap.get(songId);
+
+                if (!song?.title || pairedTitles.has(normalizeTitle(song.title))) return;
+
+                let status = "Waiting for Partner";
+
+                if (myPaymentStatus === "Rejected") status = "Payment Rejected";
+                else if (!paymentConfirmed) status = "Awaiting Payment";
+                else if (pendingTitles.has(normalizeTitle(song.title))) status = "Pending";
+
+                songsOut.push({
+                    song_id: songId,
+                    song_title: song.title,
+                    movie: song.movie || null,
+                    status,
+                    male_duet: true,
+                    male_singer_name: myName,
+                    female_singer_name: null,
+                    partner_name: null
+                });
+
+            });
+
+        }
+
         return res.status(200).json({
             success: true,
             event_name: eventName,
             payment_status: myPaymentStatus,
-                added_by_admin: addedByAdmin,
+            added_by_admin: addedByAdmin,
             songs: songsOut
         });
 

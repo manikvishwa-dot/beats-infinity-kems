@@ -64,20 +64,32 @@ const gpayLink = amount => (IS_IOS
     : `intent://pay?${upiQuery(amount)}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`);
 
 const anyUpiLink = amount => `upi://pay?${upiQuery(amount)}`;
-const DUET_COUNT = 6;
+// 6 songs in all: duets + male duets + the optional solo
+const SONG_COUNT = 6;
 
-// Selection items are tagged kind "duet" or "solo" by My Songs.
-// Older saved selections have no kind - treat those as duets.
+// Selection items are tagged kind "duet", "male_duet" or "solo" by
+// My Songs. Older saved selections have no kind - treat those as duets.
 const duetsOf = (selection) =>
-    (selection?.songs || []).filter(song => song.kind !== "solo");
+    (selection?.songs || []).filter(song => song.kind !== "solo" && song.kind !== "male_duet");
+
+const maleDuetsOf = (selection) =>
+    (selection?.songs || []).filter(song => song.kind === "male_duet");
 
 const soloOf = (selection) =>
     (selection?.songs || []).find(song => song.kind === "solo") || null;
 
-// "6 duets" or "6 duets + 1 solo" - the real count, not a fixed number
+const hasFullSelection = (selection) =>
+    Array.isArray(selection?.songs) && selection.songs.length === SONG_COUNT;
+
+// "5 duets + 1 solo", "4 duets + 2 male duets" - the real counts
 const selectionLabel = (selection) => {
-    const duets = duetsOf(selection).length || DUET_COUNT;
-    return `${duets} duet${duets === 1 ? "" : "s"}${soloOf(selection) ? " + 1 solo" : ""}`;
+    const duets = duetsOf(selection).length;
+    const maleDuets = maleDuetsOf(selection).length;
+    return [
+        duets ? `${duets} duet${duets === 1 ? "" : "s"}` : "",
+        maleDuets ? `${maleDuets} male duet${maleDuets === 1 ? "" : "s"}` : "",
+        soloOf(selection) ? "1 solo" : ""
+    ].filter(Boolean).join(" + ") || `${SONG_COUNT} songs`;
 };
 const POLL_INTERVAL = 5000;
 const PENDING_SELECTION_KEY =
@@ -237,18 +249,15 @@ const SingerPayment = () => {
 
         if (!pendingSelection) {
             setError(
-                `Your selected songs could not be found. Please return to My Songs and select ${DUET_COUNT} duet songs again.`
+                `Your selected songs could not be found. Please return to My Songs and select your ${SONG_COUNT} songs again.`
             );
             setLoading(false);
             return;
         }
 
-        if (
-            !Array.isArray(pendingSelection.songs) ||
-            duetsOf(pendingSelection).length !== DUET_COUNT
-        ) {
+        if (!hasFullSelection(pendingSelection)) {
             setError(
-                `Exactly ${DUET_COUNT} duet songs are required. Please return to My Songs.`
+                `Exactly ${SONG_COUNT} songs are required. Please return to My Songs.`
             );
             setLoading(false);
             return;
@@ -324,12 +333,9 @@ const SingerPayment = () => {
             return;
         }
 
-        if (
-            !Array.isArray(selection.songs) ||
-            duetsOf(selection).length !== DUET_COUNT
-        ) {
+        if (!hasFullSelection(selection)) {
             setError(
-                `Exactly ${DUET_COUNT} duet songs are required.`
+                `Exactly ${SONG_COUNT} songs are required.`
             );
             return;
         }
@@ -362,7 +368,8 @@ const SingerPayment = () => {
                 singerId,
                 songIds,
                 solo ? songIdOf(solo) : null,
-                preferredIds
+                preferredIds,
+                maleDuetsOf(selection).map(songIdOf)
             );
 
             setPayment(
@@ -710,7 +717,7 @@ const SingerPayment = () => {
                         Need help? Contact Beats Infinity Support
                     </div>
 
-                    {duetsOf(selection).length === DUET_COUNT && (
+                    {hasFullSelection(selection) && (
                         <details className="selected-song-details">
                             <summary>
                                 View selected songs
@@ -727,6 +734,7 @@ const SingerPayment = () => {
                                                 "Selected Song"}
                                             {item.movie ? ` (${item.movie})` : ""}
                                             {item.kind === "solo" ? " - Solo" : ""}
+                                            {item.kind === "male_duet" ? " - Male duet" : ""}
                                             {item.preferred ? " ★ Preferred" : ""}
                                         </li>
                                     )

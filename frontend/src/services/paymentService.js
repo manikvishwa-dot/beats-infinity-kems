@@ -40,7 +40,8 @@ const createPayment = async (
     singerId,
     selectedSongIds,
     soloSongId = null,
-    preferredSongIds = []
+    preferredSongIds = [],
+    maleDuetSongIds = []
 ) => {
     const response = await fetch(
         API_BASE_URL,
@@ -53,7 +54,8 @@ const createPayment = async (
                 singer_id: singerId,
                 selected_song_ids: selectedSongIds,
                 solo_song_id: soloSongId,
-                preferred_song_ids: preferredSongIds
+                preferred_song_ids: preferredSongIds,
+                male_duet_song_ids: maleDuetSongIds
             })
         }
     );

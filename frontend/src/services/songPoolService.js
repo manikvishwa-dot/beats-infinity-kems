@@ -36,8 +36,9 @@ export const getAvailableSongs = singerId =>
     fetch(`${POOL_URL}?singer_id=${encodeURIComponent(singerId)}`).then(handleResponse);
 
 // { message, request: { pairing_id, requester_song_id, title, movie, status } }
-export const selectPoolSong = (singerId, songId) =>
-    postJson(`${POOL_URL}/select`, { singer_id: singerId, song_id: songId });
+// kind "male_duet" = join another man's male duet
+export const selectPoolSong = (singerId, songId, kind = "duet") =>
+    postJson(`${POOL_URL}/select`, { singer_id: singerId, song_id: songId, kind });
 
 export const releasePoolSong = (singerId, pairingId) =>
     postJson(`${POOL_URL}/release`, { singer_id: singerId, pairing_id: pairingId });
