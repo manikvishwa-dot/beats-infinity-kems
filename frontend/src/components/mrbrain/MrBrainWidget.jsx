@@ -152,7 +152,8 @@ function MrBrainWidget() {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const hidden = /^\/(admin|superadmin)(\/|$)/.test(location.pathname);
+    // Not on admin pages, and not in the chat (it would cover Send on phones)
+    const hidden = /^\/(admin|superadmin|singer-chat)(\/|$)/.test(location.pathname);
 
     const [open, setOpen] = useState(false);
     const [lang, setLang] = useState(() => localStorage.getItem(LANG_KEY) === "ta" ? "ta" : "en");
