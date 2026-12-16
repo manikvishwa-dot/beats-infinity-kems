@@ -887,3 +887,20 @@
     animation: none;
     opacity: 0.8;
 }
+
+/* In the chat page: small, at the top right, away from Send */
+.mrb-launcher.mrb-at-top {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    right: 14px;
+    bottom: auto;
+}
+
+.mrb-launcher.mrb-at-top::before {
+    width: 40px;
+    height: 40px;
+}
+
+.mrb-launcher.mrb-at-top .mrb-launcher-label {
+    padding: 0 7px;
+    font-size: 10px;
+}

@@ -152,8 +152,9 @@ function MrBrainWidget() {
     const location = useLocation();
     const navigate = useNavigate();
 
-    // Not on admin pages, and not in the chat (it would cover Send on phones)
-    const hidden = /^\/(admin|superadmin|singer-chat)(\/|$)/.test(location.pathname);
+    const hidden = /^\/(admin|superadmin)(\/|$)/.test(location.pathname);
+    // In the chat it sits small at the top, so it doesn't cover Send
+    const atTop = /^\/singer-chat(\/|$)/.test(location.pathname);
 
     const [open, setOpen] = useState(false);
     const [lang, setLang] = useState(() => localStorage.getItem(LANG_KEY) === "ta" ? "ta" : "en");
@@ -200,13 +201,13 @@ function MrBrainWidget() {
     // ---------- teaser bubble, once per visit ----------
 
     useEffect(() => {
-        if (hidden || open || sessionStorage.getItem(TEASED_KEY)) return undefined;
+        if (hidden || atTop || open || sessionStorage.getItem(TEASED_KEY)) return undefined;
         const timer = setTimeout(() => {
             setTeaser(true);
             sessionStorage.setItem(TEASED_KEY, "1");
         }, 6000);
         return () => clearTimeout(timer);
-    }, [hidden, open]);
+    }, [hidden, atTop, open]);
 
     useEffect(() => {
         if (!teaser) return undefined;
@@ -511,7 +512,7 @@ function MrBrainWidget() {
 
     return (
         <>
-            {!open && teaser && (
+            {!open && teaser && !atTop && (
                 <button type="button" className="mrb-teaser" onClick={openChat}>
                     {t.teaser}
                     <span
@@ -528,13 +529,13 @@ function MrBrainWidget() {
             {!open && (
                 <button
                     type="button"
-                    className="mrb-launcher"
+                    className={`mrb-launcher${atTop ? " mrb-at-top" : ""}`}
                     onClick={openChat}
                     aria-label={t.open}
                     title={t.open}
                 >
-                    <BrainAvatar size={62} />
-                    <span className="mrb-launcher-label">Ask Mr.Brain</span>
+                    <BrainAvatar size={atTop ? 40 : 62} />
+                    <span className="mrb-launcher-label">{atTop ? "Mr.Brain" : "Ask Mr.Brain"}</span>
                 </button>
             )}
 

@@ -49,3 +49,9 @@
         padding: 10px 8px 16px;
     }
 }
+
+/* room for the small Mr.Brain button at the top right */
+.singer-chat-top {
+    min-height: 62px;
+    padding-right: 72px;
+}

@@ -148,6 +148,12 @@ function ChatRooms({ mode = "singer", singerId }) {
     const [emojiTab, setEmojiTab] = useState(0);
     const [reactFor, setReactFor] = useState(null);
     const [showPeople, setShowPeople] = useState(false);
+    // Rooms panel: slides in on phones; can shrink to icons on laptops
+    const [roomsOpen, setRoomsOpen] = useState(false);
+    const [roomsCollapsed, setRoomsCollapsed] = useState(() => {
+        try { return localStorage.getItem("beatsChatRoomsCollapsed") === "1"; }
+        catch { return false; }
+    });
     const [muteFor, setMuteFor] = useState(null);
 
     // Part 2: photos, private chats, BUZZ!, polls
@@ -165,7 +171,7 @@ function ChatRooms({ mode = "singer", singerId }) {
 
     // Esc closes any open pop-up (emoji panel, reaction picker, poll
     // form, mute menu); a tap outside closes the emoji panel
-    const popupOpen = showEmoji || reactFor !== null || pollForm !== null || muteFor !== null;
+    const popupOpen = showEmoji || reactFor !== null || pollForm !== null || muteFor !== null || roomsOpen;
 
     useEffect(() => {
 
@@ -173,6 +179,7 @@ function ChatRooms({ mode = "singer", singerId }) {
 
         const onKey = event => {
             if (event.key !== "Escape") return;
+            setRoomsOpen(false);
             setShowEmoji(false);
             setReactFor(null);
             setPollForm(null);
@@ -499,6 +506,17 @@ function ChatRooms({ mode = "singer", singerId }) {
         const already = (message.reactions || []).some(item => item.emoji === "❤️" && item.mine);
         if (!already) sendReaction(message, "❤️");
     };
+
+    const toggleCollapsed = () => {
+        setRoomsCollapsed(current => {
+            try { localStorage.setItem("beatsChatRoomsCollapsed", current ? "0" : "1"); }
+            catch { /* private browsing - just don't remember */ }
+            return !current;
+        });
+    };
+
+    // Unread in the other rooms - shown on the phone's ☰ Chats button
+    const otherUnread = rooms.reduce((sum, room) => sum + (room.key !== activeKey ? room.unread || 0 : 0), 0);
 
     const canReact = message =>
         !message.deleted &&
@@ -902,18 +920,47 @@ function ChatRooms({ mode = "singer", singerId }) {
             </div>
         )}
 
-        <div className={`chat-shell${shaking ? " is-buzzed" : ""}`}>
+        <div className={`chat-shell${shaking ? " is-buzzed" : ""}${roomsCollapsed ? " rooms-collapsed" : ""}`}>
+
+            {roomsOpen && (
+                <button
+                    type="button"
+                    className="chat-drawer-backdrop"
+                    aria-label="Close the chats list"
+                    onClick={() => setRoomsOpen(false)}
+                />
+            )}
 
             {/* ---------- ROOMS ---------- */}
-            <nav className="chat-rooms" aria-label="Chat rooms">
-                <h2>Chats</h2>
+            <nav className={`chat-rooms${roomsOpen ? " open" : ""}`} aria-label="Chat rooms">
+                <h2>
+                    <span className="chat-rooms-title">Chats</span>
+                    <button
+                        type="button"
+                        className="chat-rooms-collapse"
+                        onClick={toggleCollapsed}
+                        aria-label={roomsCollapsed ? "Show room names" : "Shrink to icons"}
+                        title={roomsCollapsed ? "Show room names" : "Shrink to icons"}
+                    >
+                        {roomsCollapsed ? "»" : "«"}
+                    </button>
+                    <button
+                        type="button"
+                        className="chat-rooms-close"
+                        onClick={() => setRoomsOpen(false)}
+                        aria-label="Close the chats list"
+                    >
+                        ✕
+                    </button>
+                </h2>
                 <ul>
                     {rooms.map((room, index) => (
                         <li key={room.key} className={room.kind === "dm" && rooms[index - 1]?.kind !== "dm" ? "chat-dm-start" : undefined}>
                             <button
                                 type="button"
                                 className={room.key === activeKey ? "active" : ""}
-                                onClick={() => { setShowPeople(false); setActiveKey(room.key); }}
+                                onClick={() => { setShowPeople(false); setRoomsOpen(false); setActiveKey(room.key); }}
+                                title={roomsCollapsed ? room.name : undefined}
                                 aria-current={room.key === activeKey ? "true" : undefined}
                             >
                                 {room.kind === "dm" ? (
@@ -954,6 +1001,16 @@ function ChatRooms({ mode = "singer", singerId }) {
             <section className="chat-main" aria-label={activeRoom?.name || "Messages"}>
 
                 <header className="chat-main-header">
+                    <button
+                        type="button"
+                        className="chat-rooms-toggle"
+                        onClick={() => setRoomsOpen(true)}
+                        aria-label="Show all chats"
+                        aria-expanded={roomsOpen}
+                    >
+                        ☰ <span>Chats</span>
+                        {otherUnread > 0 && <span className="chat-unread">{otherUnread > 99 ? "99+" : otherUnread}</span>}
+                    </button>
                     <div>
                         <h2>
                             {activeRoom?.name || "Chat"}

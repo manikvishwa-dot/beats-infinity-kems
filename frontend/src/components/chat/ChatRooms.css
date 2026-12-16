@@ -1146,9 +1146,10 @@
 }
 
 @media (max-width: 760px) {
-    .chat-shell {
+    .chat-shell,
+    .chat-shell.rooms-collapsed {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
         gap: 8px;
         height: calc(100vh - 110px);
         height: calc(100dvh - 110px);
@@ -1156,54 +1157,54 @@
         border-radius: 20px;
     }
 
-    .chat-rooms {
-        padding: 8px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        border-radius: 18px;
+    /* the chats list slides in from the left */
+    .chat-rooms,
+    .chat-shell.rooms-collapsed .chat-rooms {
+        position: absolute;
+        top: 8px;
+        bottom: 8px;
+        left: 8px;
+        z-index: 20;
+        width: min(310px, calc(100% - 48px));
+        padding: 14px 10px;
+        box-shadow: 0 18px 50px rgba(31, 27, 58, 0.35);
+        transform: translateX(calc(-100% - 16px));
+        visibility: hidden;
+        transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1), visibility 0s linear 0.28s;
     }
 
-    .chat-rooms h2,
-    .chat-room-preview,
-    .chat-room-meta time {
+    .chat-rooms.open,
+    .chat-shell.rooms-collapsed .chat-rooms.open {
+        transform: none;
+        visibility: visible;
+        transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    /* full names and previews in the drawer, even if shrunk on a laptop */
+    .chat-shell.rooms-collapsed .chat-room-text,
+    .chat-shell.rooms-collapsed .chat-room-meta,
+    .chat-shell.rooms-collapsed .chat-rooms-title {
+        display: grid;
+    }
+
+    .chat-shell.rooms-collapsed .chat-rooms button {
+        justify-content: flex-start;
+    }
+
+    .chat-rooms-collapse {
         display: none;
     }
 
-    .chat-rooms ul {
-        display: flex;
-        gap: 6px;
+    .chat-rooms-close {
+        display: grid;
     }
 
-    .chat-rooms li + li,
-    .chat-rooms li.chat-dm-start {
-        margin: 0;
-        padding: 0;
-        border: 0;
+    .chat-rooms-toggle {
+        display: inline-flex;
     }
 
-    .chat-rooms button {
-        width: auto;
-        gap: 8px;
-        padding: 6px 12px 6px 6px;
-        white-space: nowrap;
-    }
-
-    .chat-room-tile {
-        width: 32px;
-        height: 32px;
-        border-radius: 10px;
-        font-size: 1rem;
-    }
-
-    .chat-rooms .chat-avatar {
-        width: 32px !important;
-        height: 32px !important;
-        font-size: 12px !important;
-    }
-
-    .chat-room-name {
-        max-width: 150px;
-        font-size: 0.85rem;
+    .chat-drawer-backdrop {
+        display: block;
     }
 
     .chat-main-header {
@@ -1514,5 +1515,144 @@
 
     .chat-fx {
         display: none;
+    }
+}
+
+/* ==========================================================
+   ROOMS PANEL - shrink to icons (laptops), slide-in (phones)
+   ========================================================== */
+
+.chat-rooms h2 {
+    justify-content: space-between;
+}
+
+.chat-rooms-collapse,
+.chat-rooms-close {
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border: 0;
+    border-radius: 10px;
+    background: #F3F1FA;
+    color: var(--c-muted);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.chat-rooms h2 .chat-rooms-collapse {
+    display: grid;
+}
+
+.chat-rooms h2 .chat-rooms-close {
+    display: none;
+}
+
+.chat-rooms-collapse:hover,
+.chat-rooms-close:hover {
+    background: var(--c-accent-soft);
+    color: var(--c-accent);
+}
+
+/* phones only: the ☰ Chats button and the dimmed backdrop */
+.chat-rooms-toggle {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--c-accent-soft);
+    color: var(--c-accent);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.chat-drawer-backdrop {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    border: 0;
+    border-radius: inherit;
+    background: rgba(31, 27, 58, 0.35);
+    cursor: pointer;
+    animation: chat-fade 0.2s ease-out;
+}
+
+@keyframes chat-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* laptops: shrunk to a slim strip of icons */
+@media (min-width: 761px) {
+    .chat-shell.rooms-collapsed {
+        grid-template-columns: 76px minmax(0, 1fr) 240px;
+    }
+
+    .chat-shell.rooms-collapsed .chat-rooms {
+        padding: 14px 8px;
+    }
+
+    .chat-shell.rooms-collapsed .chat-rooms h2 {
+        justify-content: center;
+        padding: 0 0 12px;
+    }
+
+    .chat-shell.rooms-collapsed .chat-rooms-title,
+    .chat-shell.rooms-collapsed .chat-room-text,
+    .chat-shell.rooms-collapsed .chat-room-meta time {
+        display: none;
+    }
+
+    .chat-shell.rooms-collapsed .chat-rooms button {
+        position: relative;
+        justify-content: center;
+        padding: 8px 4px;
+    }
+
+    .chat-shell.rooms-collapsed .chat-room-meta {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+    }
+}
+
+@media (min-width: 761px) and (max-width: 1080px) {
+    .chat-shell.rooms-collapsed {
+        grid-template-columns: 76px minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-rooms,
+    .chat-rooms.open,
+    .chat-drawer-backdrop {
+        transition: none;
+        animation: none;
+    }
+}
+
+/* phones - placed last so these win */
+@media (max-width: 760px) {
+    .chat-main-header .chat-rooms-toggle {
+        display: inline-flex;
+    }
+
+    .chat-shell .chat-drawer-backdrop {
+        display: block;
+    }
+
+    .chat-rooms h2 .chat-rooms-collapse {
+        display: none;
+    }
+
+    .chat-rooms h2 .chat-rooms-close {
+        display: grid;
     }
 }
