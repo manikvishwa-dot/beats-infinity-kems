@@ -150,6 +150,43 @@ function ChatRooms({ mode = "singer", singerId }) {
     const [pollForm, setPollForm] = useState(null);
     const [votingId, setVotingId] = useState(null);
     const photoInputRef = useRef(null);
+    const emojiPanelRef = useRef(null);
+    const emojiToggleRef = useRef(null);
+
+    // Esc closes any open pop-up (emoji panel, reaction picker, poll
+    // form, mute menu); a tap outside closes the emoji panel
+    const popupOpen = showEmoji || reactFor !== null || pollForm !== null || muteFor !== null;
+
+    useEffect(() => {
+
+        if (!popupOpen) return undefined;
+
+        const onKey = event => {
+            if (event.key !== "Escape") return;
+            setShowEmoji(false);
+            setReactFor(null);
+            setPollForm(null);
+            setMuteFor(null);
+        };
+
+        const onPointer = event => {
+            const panel = emojiPanelRef.current;
+            const toggle = emojiToggleRef.current;
+            if (panel && !panel.contains(event.target) && !(toggle && toggle.contains(event.target))) {
+                setShowEmoji(false);
+            }
+            if (!event.target.closest?.(".chat-react-wrap")) setReactFor(null);
+        };
+
+        document.addEventListener("keydown", onKey);
+        document.addEventListener("pointerdown", onPointer);
+
+        return () => {
+            document.removeEventListener("keydown", onKey);
+            document.removeEventListener("pointerdown", onPointer);
+        };
+
+    }, [popupOpen]);
 
     const lastIdRef = useRef(0);
     const sinceRef = useRef("");
@@ -1080,7 +1117,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                         {pollForm && renderPollForm()}
 
                         {showEmoji && (
-                            <div className="chat-emoji-panel" role="dialog" aria-label="Smileys">
+                            <div className="chat-emoji-panel" role="dialog" aria-label="Smileys" ref={emojiPanelRef}>
                                 <div className="chat-emoji-tabs" role="tablist">
                                     {EMOJI_GROUPS.map((group, index) => (
                                         <button
@@ -1095,6 +1132,15 @@ function ChatRooms({ mode = "singer", singerId }) {
                                             {group.label.split(" ")[0]}
                                         </button>
                                     ))}
+                                    <button
+                                        type="button"
+                                        className="chat-emoji-close"
+                                        onClick={() => { setShowEmoji(false); inputRef.current?.focus(); }}
+                                        aria-label="Close smileys"
+                                        title="Close (Esc)"
+                                    >
+                                        ✕
+                                    </button>
                                 </div>
                                 {EMOJI_GROUPS[emojiTab].emojis.map(emoji => (
                                     <button type="button" key={emoji} onClick={() => addEmoji(emoji)} aria-label={`Add ${emoji}`}>
@@ -1107,6 +1153,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                         <button
                             type="button"
                             className="chat-emoji-toggle"
+                            ref={emojiToggleRef}
                             onClick={() => setShowEmoji(current => !current)}
                             aria-label="Smileys"
                             aria-expanded={showEmoji}

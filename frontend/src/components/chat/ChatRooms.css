@@ -1247,3 +1247,22 @@
         flex-wrap: wrap;
     }
 }
+
+/* emoji panel close (also Esc or a tap outside) */
+.chat-emoji-tabs .chat-emoji-close {
+    flex: none;
+    width: 32px;
+    margin-left: 4px;
+    border-radius: 50%;
+    color: var(--c-muted);
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    opacity: 1;
+}
+
+.chat-emoji-tabs .chat-emoji-close:hover,
+.chat-emoji-tabs .chat-emoji-close:focus-visible {
+    background: #FFE9E9;
+    color: #B42318;
+}
