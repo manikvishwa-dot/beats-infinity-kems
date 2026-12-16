@@ -514,3 +514,238 @@
     }
 
 }
+
+/* ==========================================================
+   PART 2 - photos, private chats, BUZZ!, polls & quizzes
+   ========================================================== */
+
+/* private chats start a new group in the room list */
+.chat-rooms li.chat-dm-start {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--chat-line);
+}
+
+.chat-dm-btn {
+    margin-left: auto;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    font-size: 0.9rem;
+    cursor: pointer;
+    opacity: 0.65;
+}
+
+.chat-dm-btn:hover {
+    opacity: 1;
+}
+
+.chat-dm-btn + .chat-mute {
+    margin-left: 0;
+}
+
+.chat-block-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 107, 107, 0.35);
+    background: none;
+    color: #ff9f9f;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+/* photos */
+.chat-photo {
+    display: block;
+    margin-top: 6px;
+}
+
+.chat-photo img {
+    display: block;
+    max-width: min(280px, 100%);
+    max-height: 320px;
+    border-radius: 10px;
+    object-fit: cover;
+}
+
+/* BUZZ! */
+.chat-buzz {
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #ffc073;
+}
+
+.chat-shell.is-buzzed {
+    animation: chat-buzz-shake 0.9s ease-in-out;
+}
+
+@keyframes chat-buzz-shake {
+    0%, 100% { transform: translate(0, 0); }
+    10%, 50%, 90% { transform: translate(-8px, 2px); }
+    30%, 70% { transform: translate(8px, -2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-shell.is-buzzed {
+        animation: none;
+        outline: 3px solid #ffc073;
+    }
+}
+
+/* polls & quizzes */
+.chat-poll {
+    min-width: min(320px, 100%);
+    margin-top: 4px;
+}
+
+.chat-poll-question {
+    margin: 2px 0 8px;
+    font-size: 0.93rem;
+}
+
+.chat-poll ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+
+.chat-poll-option {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.2);
+    color: inherit;
+    font: inherit;
+    font-size: 0.88rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.chat-poll-option:disabled {
+    cursor: default;
+}
+
+.chat-poll-option:not(:disabled):hover {
+    border-color: var(--chat-gold);
+}
+
+.chat-poll-option.mine {
+    border-color: var(--chat-gold);
+}
+
+.chat-poll-option.correct {
+    border-color: #4caf50;
+}
+
+.chat-poll-option.wrong {
+    border-color: #ff6b6b;
+}
+
+.chat-poll-bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: rgba(255, 210, 122, 0.16);
+    transition: width 0.3s ease;
+}
+
+.chat-poll-label,
+.chat-poll-count {
+    position: relative;
+}
+
+.chat-poll-label {
+    flex: 1;
+}
+
+.chat-poll-count {
+    font-size: 0.78rem;
+    opacity: 0.8;
+    white-space: nowrap;
+}
+
+.chat-poll-foot {
+    margin: 6px 0 0;
+    font-size: 0.75rem;
+    opacity: 0.75;
+}
+
+.chat-poll-foot button {
+    margin-left: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--chat-gold);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* the host's poll form */
+.chat-poll-form {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(100% + 6px);
+    z-index: 6;
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #24223f;
+    border: 1px solid var(--chat-line);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    font-size: 0.88rem;
+}
+
+.chat-poll-form-kind {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.chat-poll-form input[type="text"] {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.25);
+    color: #EDEDF5;
+    font: inherit;
+}
+
+.chat-poll-form-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.chat-poll-form-option button,
+.chat-poll-form-actions button:not(.chat-send) {
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--chat-line);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.chat-poll-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.chat-poll-form small {
+    opacity: 0.7;
+}

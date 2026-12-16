@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { chatClient } from "../../services/chatService";
+import { chatClient, uploadChatPhoto } from "../../services/chatService";
 
 import "./ChatRooms.css";
 
@@ -38,7 +38,9 @@ const MUTE_CHOICES = [
     { minutes: 0, label: "Unmute" }
 ];
 
-const ROOM_ICON = { announcements: "📢", event: "🎤", lobby: "🛋️" };
+const ROOM_ICON = { announcements: "📢", event: "🎤", lobby: "🛋️", dm: "💬" };
+
+const EMPTY_POLL = { question: "", options: ["", ""], quiz: false, correct: null };
 
 const timeOf = iso =>
     new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -69,6 +71,15 @@ function ChatRooms({ mode = "singer", singerId }) {
     const [showPeople, setShowPeople] = useState(false);
     const [muteFor, setMuteFor] = useState(null);
 
+    // Part 2: photos, private chats, BUZZ!, polls
+    const [photosOn, setPhotosOn] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [shaking, setShaking] = useState(false);
+    const [blocked, setBlocked] = useState(false);
+    const [pollForm, setPollForm] = useState(null);
+    const [votingId, setVotingId] = useState(null);
+    const photoInputRef = useRef(null);
+
     const lastIdRef = useRef(0);
     const sinceRef = useRef("");
     // 0 = no activity yet (checks start slow until someone chats)
@@ -86,8 +97,15 @@ function ChatRooms({ mode = "singer", singerId }) {
     // ------------------------------------------------------
 
     const applyRooms = useCallback(result => {
-        setRooms(result.rooms || []);
+        // Keep a private chat that was just opened, even before its
+        // first message shows up in the list
+        setRooms(current => {
+            const fresh = result.rooms || [];
+            const kept = current.filter(room => room.kind === "dm" && !fresh.some(item => item.key === room.key));
+            return [...fresh, ...kept];
+        });
         setMe(result.me || null);
+        setPhotosOn(Boolean(result.photos));
         setActiveKey(current => {
             if (current && (result.rooms || []).some(room => room.key === current)) return current;
             const firstEvent = (result.rooms || []).find(room => room.kind === "event" && !room.read_only);
@@ -131,6 +149,15 @@ function ChatRooms({ mode = "singer", singerId }) {
 
         const incoming = result.messages || [];
         const changed = result.changed || [];
+
+        // BUZZ! from the other person (not when the chat first opens)
+        if (lastIdRef.current > 0 && incoming.some(message => message.kind === "buzz" && !message.mine)) {
+            setShaking(true);
+            setTimeout(() => setShaking(false), 900);
+            navigator.vibrate?.([200, 80, 200]);
+        }
+
+        if (result.room) setBlocked(Boolean(result.room.blocked));
 
         if (incoming.length > 0) {
             lastIdRef.current = Math.max(lastIdRef.current, incoming[incoming.length - 1].id);
@@ -301,6 +328,141 @@ function ChatRooms({ mode = "singer", singerId }) {
         inputRef.current?.focus();
     };
 
+    // Shown at once; the next check confirms it (same id)
+    const showOwn = message => {
+        lastActivityRef.current = Date.now();
+        stickRef.current = true;
+        setMessages(current =>
+            current.some(item => item.id === message.id) ? current : [...current, message]
+        );
+    };
+
+
+    // ------------------------------------------------------
+    // PHOTOS
+    // ------------------------------------------------------
+
+    const sendPhoto = async file => {
+
+        if (!file || uploading || !canPost) return;
+
+        setUploading(true);
+        setError("");
+
+        try {
+            const photo = await uploadChatPhoto(client, activeKey, file);
+            const result = await client.postKind(activeKey, {
+                kind: "image",
+                ...photo,
+                body: draft.trim() || undefined
+            });
+            setDraft("");
+            showOwn(result.message);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to share the photo.");
+        }
+        finally {
+            setUploading(false);
+            if (photoInputRef.current) photoInputRef.current.value = "";
+        }
+
+    };
+
+
+    // ------------------------------------------------------
+    // PRIVATE CHATS, BUZZ!, BLOCK
+    // ------------------------------------------------------
+
+    const startDm = async person => {
+
+        setShowPeople(false);
+        setError("");
+
+        try {
+            const result = await client.openDm(person.key);
+            setRooms(current =>
+                current.some(room => room.key === result.room.key) ? current : [...current, result.room]
+            );
+            setActiveKey(result.room.key);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to start a private chat.");
+        }
+
+    };
+
+    const sendBuzz = async () => {
+        setError("");
+        try {
+            const result = await client.postKind(activeKey, { kind: "buzz" });
+            showOwn(result.message);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to BUZZ!");
+        }
+    };
+
+    const toggleBlock = async () => {
+        const other = activeRoom?.other;
+        if (!other) return;
+        if (!blocked && !window.confirm(`Block ${other.name}? They won't be able to send you private messages.`)) return;
+        try {
+            const result = await client.block(other.key, !blocked);
+            setBlocked(result.blocked);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to update the block.");
+        }
+    };
+
+
+    // ------------------------------------------------------
+    // POLLS & QUIZZES
+    // ------------------------------------------------------
+
+    const votePoll = async (message, option) => {
+        setVotingId(message.id);
+        setError("");
+        try {
+            const result = await client.vote(message.id, option);
+            merge({ messages: [], changed: [result.message], online, muted_until: mutedUntil, server_time: sinceRef.current });
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to record your vote.");
+        }
+        finally {
+            setVotingId(null);
+        }
+    };
+
+    const sendPoll = async event => {
+        event.preventDefault();
+        setError("");
+        try {
+            const result = await client.postKind(activeKey, {
+                kind: "poll",
+                poll: {
+                    question: pollForm.question,
+                    options: pollForm.options,
+                    quiz: pollForm.quiz,
+                    correct: pollForm.correct
+                }
+            });
+            setPollForm(null);
+            showOwn(result.message);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to start the poll.");
+        }
+    };
+
+    const setPollOption = (index, value) =>
+        setPollForm(current => ({
+            ...current,
+            options: current.options.map((option, i) => (i === index ? value : option))
+        }));
+
 
     // ------------------------------------------------------
     // HOST TOOLS (admins)
@@ -331,6 +493,134 @@ function ChatRooms({ mode = "singer", singerId }) {
 
 
     // ------------------------------------------------------
+    // POLL / QUIZ - in a message, and the host's form
+    // ------------------------------------------------------
+
+    const renderPoll = message => {
+
+        const poll = message.poll;
+        const voted = poll.my_vote !== null && poll.my_vote !== undefined;
+        const showResults = Array.isArray(poll.counts);
+        const canVote = !poll.closed && !(poll.quiz && voted) && activeRoom?.kind !== "dm";
+
+        return (
+            <div className="chat-poll">
+                <p className="chat-poll-question">
+                    {poll.quiz ? "🎯 Quiz" : "📊 Poll"}: <b>{poll.question}</b>
+                </p>
+                <ul>
+                    {poll.options.map((option, index) => {
+                        const count = showResults ? poll.counts[index] || 0 : 0;
+                        const percent = showResults && poll.total ? Math.round((count / poll.total) * 100) : 0;
+                        const isCorrect = poll.correct === index;
+                        const isMine = poll.my_vote === index;
+                        return (
+                            <li key={index}>
+                                <button
+                                    type="button"
+                                    className={[
+                                        "chat-poll-option",
+                                        isMine ? "mine" : "",
+                                        poll.quiz && poll.correct !== null && isCorrect ? "correct" : "",
+                                        poll.quiz && isMine && poll.correct !== null && !isCorrect ? "wrong" : ""
+                                    ].filter(Boolean).join(" ")}
+                                    onClick={() => votePoll(message, index)}
+                                    disabled={!canVote || votingId === message.id}
+                                    aria-pressed={isMine}
+                                >
+                                    {showResults && <span className="chat-poll-bar" style={{ width: `${percent}%` }} aria-hidden="true" />}
+                                    <span className="chat-poll-label">
+                                        {poll.quiz && poll.correct !== null && isCorrect ? "✅ " : ""}
+                                        {poll.quiz && isMine && poll.correct !== null && !isCorrect ? "❌ " : ""}
+                                        {option}
+                                    </span>
+                                    {showResults && <span className="chat-poll-count">{percent}% ({count})</span>}
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+                <p className="chat-poll-foot">
+                    {poll.total} {poll.total === 1 ? "vote" : "votes"}
+                    {poll.closed ? " · closed" : ""}
+                    {poll.quiz && poll.right === true ? " · 🎉 You got it right!" : ""}
+                    {poll.quiz && poll.right === false ? " · Better luck next time!" : ""}
+                    {!voted && !poll.closed && !showResults ? " · tap an answer" : ""}
+                    {client.isAdmin && !poll.closed && (
+                        <button type="button" onClick={() => moderate(message, { closed: true })}>Close {poll.quiz ? "quiz" : "poll"}</button>
+                    )}
+                </p>
+            </div>
+        );
+
+    };
+
+    const renderPollForm = () => (
+        <div className="chat-poll-form" role="dialog" aria-label="Start a poll or quiz">
+            <div className="chat-poll-form-kind">
+                <label><input type="radio" checked={!pollForm.quiz} onChange={() => setPollForm(current => ({ ...current, quiz: false, correct: null }))} /> 📊 Poll</label>
+                <label><input type="radio" checked={pollForm.quiz} onChange={() => setPollForm(current => ({ ...current, quiz: true }))} /> 🎯 Quiz (with a right answer)</label>
+            </div>
+            <input
+                type="text"
+                maxLength={200}
+                placeholder={pollForm.quiz ? "e.g. Which movie is \"Munbe Vaa\" from?" : "e.g. Which song should open the show?"}
+                value={pollForm.question}
+                onChange={event => setPollForm(current => ({ ...current, question: event.target.value }))}
+                aria-label="Question"
+            />
+            {pollForm.options.map((option, index) => (
+                <div key={index} className="chat-poll-form-option">
+                    {pollForm.quiz && (
+                        <input
+                            type="radio"
+                            name="chat-poll-correct"
+                            checked={pollForm.correct === index}
+                            onChange={() => setPollForm(current => ({ ...current, correct: index }))}
+                            aria-label={`Option ${index + 1} is the right answer`}
+                            title="The right answer"
+                        />
+                    )}
+                    <input
+                        type="text"
+                        maxLength={80}
+                        placeholder={`Option ${index + 1}`}
+                        value={option}
+                        onChange={event => setPollOption(index, event.target.value)}
+                        aria-label={`Option ${index + 1}`}
+                    />
+                    {pollForm.options.length > 2 && (
+                        <button
+                            type="button"
+                            aria-label={`Remove option ${index + 1}`}
+                            onClick={() => setPollForm(current => ({
+                                ...current,
+                                options: current.options.filter((_, i) => i !== index),
+                                correct: current.correct === index ? null : current.correct > index ? current.correct - 1 : current.correct
+                            }))}
+                        >
+                            ✕
+                        </button>
+                    )}
+                </div>
+            ))}
+            <div className="chat-poll-form-actions">
+                {pollForm.options.length < 6 && (
+                    <button type="button" onClick={() => setPollForm(current => ({ ...current, options: [...current.options, ""] }))}>
+                        ＋ Add option
+                    </button>
+                )}
+                <button type="button" onClick={() => setPollForm(null)}>Cancel</button>
+                <button type="button" className="chat-send" onClick={sendPoll}>
+                    Post {pollForm.quiz ? "quiz" : "poll"}
+                </button>
+            </div>
+            {pollForm.quiz && <small>Tick the circle next to the right answer. Everyone sees it once they've answered.</small>}
+        </div>
+    );
+
+
+    // ------------------------------------------------------
     // RENDER
     // ------------------------------------------------------
 
@@ -338,7 +628,7 @@ function ChatRooms({ mode = "singer", singerId }) {
         return (
             <div className="chat-shell chat-shell-message">
                 {client.isAdmin
-                    ? "⚠️ Chat rooms need a one-time database update - run backend/migrations/2026-12-16_chat_rooms.sql in the Supabase SQL editor."
+                    ? "⚠️ Chat rooms need a one-time database update - run backend/migrations/2026-12-16_chat_rooms.sql and 2026-12-16_chat_part2.sql in the Supabase SQL editor."
                     : "💬 Chat rooms are coming soon."}
             </div>
         );
@@ -346,14 +636,14 @@ function ChatRooms({ mode = "singer", singerId }) {
 
     return (
 
-        <div className="chat-shell">
+        <div className={`chat-shell${shaking ? " is-buzzed" : ""}`}>
 
             {/* ---------- ROOMS ---------- */}
             <nav className="chat-rooms" aria-label="Chat rooms">
                 <h2>Rooms</h2>
                 <ul>
-                    {rooms.map(room => (
-                        <li key={room.key}>
+                    {rooms.map((room, index) => (
+                        <li key={room.key} className={room.kind === "dm" && rooms[index - 1]?.kind !== "dm" ? "chat-dm-start" : undefined}>
                             <button
                                 type="button"
                                 className={room.key === activeKey ? "active" : ""}
@@ -361,7 +651,9 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 aria-current={room.key === activeKey ? "true" : undefined}
                             >
                                 <span aria-hidden="true">{ROOM_ICON[room.kind] || "💬"}</span>
-                                <span className="chat-room-name">{room.name}</span>
+                                <span className={`chat-room-name${room.kind === "dm" ? ` chat-name ${genderClass(room.other?.gender)}` : ""}`}>
+                                    {room.kind === "dm" && room.other?.is_admin ? "⭐ " : ""}{room.name}
+                                </span>
                                 {room.read_only && room.kind === "event" && <small>ended</small>}
                                 {room.unread > 0 && room.key !== activeKey && (
                                     <span className="chat-unread">{room.unread > 99 ? "99+" : room.unread}</span>
@@ -385,9 +677,16 @@ function ChatRooms({ mode = "singer", singerId }) {
                                     ? activeRoom.read_only
                                         ? "This event is over - the room is read-only"
                                         : "For singers registered for this event"
-                                    : "Hang out with all Beats Infinity singers"}
+                                    : activeRoom?.kind === "dm"
+                                        ? "Private chat - only the two of you can see it"
+                                        : "Hang out with all Beats Infinity singers"}
                         </small>
                     </div>
+                    {activeRoom?.kind === "dm" && !client.isAdmin && activeRoom.other && !activeRoom.other.is_admin && (
+                        <button type="button" className="chat-block-btn" onClick={toggleBlock}>
+                            {blocked ? "Unblock" : "🚫 Block"}
+                        </button>
+                    )}
                     <button
                         type="button"
                         className="chat-people-toggle"
@@ -440,7 +739,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                                         </span>
                                         {message.sender_type === "admin" && <span className="chat-host-tag">Host</span>}
                                         <time dateTime={message.created_at}>{timeOf(message.created_at)}</time>
-                                        {client.isAdmin && !message.deleted && (
+                                        {client.isAdmin && !message.deleted && activeRoom?.kind !== "dm" && (
                                             <span className="chat-tools">
                                                 <button type="button" title={message.pinned ? "Unpin" : "Pin to the top"} onClick={() => moderate(message, { pinned: !message.pinned })}>📌</button>
                                                 <button type="button" title="Delete" onClick={() => moderate(message, { deleted: true })}>🗑</button>
@@ -471,6 +770,17 @@ function ChatRooms({ mode = "singer", singerId }) {
                                     </div>
                                     {message.deleted ? (
                                         <p className="chat-body removed">🚫 Message removed by a host</p>
+                                    ) : message.kind === "buzz" ? (
+                                        <p className="chat-body chat-buzz">🔔 BUZZ!!!</p>
+                                    ) : message.kind === "image" && message.image_url ? (
+                                        <>
+                                            <a href={message.image_url} target="_blank" rel="noopener noreferrer" className="chat-photo">
+                                                <img src={message.image_url} alt={`Photo from ${message.sender_name}`} loading="lazy" />
+                                            </a>
+                                            {message.body && message.body !== "📷 Photo" && <p className="chat-body">{message.body}</p>}
+                                        </>
+                                    ) : message.kind === "poll" && message.poll ? (
+                                        renderPoll(message)
                                     ) : (
                                         <p className="chat-body">{message.body}</p>
                                     )}
@@ -498,6 +808,8 @@ function ChatRooms({ mode = "singer", singerId }) {
                 ) : (
                     <form className="chat-compose" onSubmit={handleSend}>
 
+                        {pollForm && renderPollForm()}
+
                         {showEmoji && (
                             <div className="chat-emoji-panel" role="dialog" aria-label="Smileys">
                                 {EMOJIS.map(emoji => (
@@ -517,6 +829,47 @@ function ChatRooms({ mode = "singer", singerId }) {
                         >
                             😊
                         </button>
+
+                        {photosOn && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="chat-emoji-toggle"
+                                    onClick={() => photoInputRef.current?.click()}
+                                    disabled={uploading}
+                                    aria-label="Share a photo"
+                                    title="Share a photo"
+                                >
+                                    {uploading ? "⏳" : "📷"}
+                                </button>
+                                <input
+                                    ref={photoInputRef}
+                                    type="file"
+                                    accept="image/*"
+                                    hidden
+                                    onChange={event => sendPhoto(event.target.files?.[0])}
+                                />
+                            </>
+                        )}
+
+                        {activeRoom?.kind === "dm" && (
+                            <button type="button" className="chat-emoji-toggle" onClick={sendBuzz} aria-label="BUZZ!" title="BUZZ! - shakes their chat">
+                                🔔
+                            </button>
+                        )}
+
+                        {client.isAdmin && activeRoom?.kind !== "dm" && (
+                            <button
+                                type="button"
+                                className="chat-emoji-toggle"
+                                onClick={() => setPollForm(current => (current ? null : EMPTY_POLL))}
+                                aria-label="Start a poll or quiz"
+                                title="Start a poll or quiz"
+                                aria-expanded={Boolean(pollForm)}
+                            >
+                                📊
+                            </button>
+                        )}
 
                         <textarea
                             ref={inputRef}
@@ -549,7 +902,18 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 {person.is_admin ? "⭐ " : ""}{person.name}
                             </span>
                             {person.is_admin && <span className="chat-host-tag">Host</span>}
-                            {client.isAdmin && person.singer_id && (
+                            {person.key !== me?.key && activeRoom?.kind !== "dm" && (
+                                <button
+                                    type="button"
+                                    className="chat-dm-btn"
+                                    title={`Private chat with ${person.name}`}
+                                    aria-label={`Private chat with ${person.name}`}
+                                    onClick={() => startDm(person)}
+                                >
+                                    💬
+                                </button>
+                            )}
+                            {client.isAdmin && person.singer_id && activeRoom?.kind !== "dm" && (
                                 <span className="chat-mute">
                                     <button
                                         type="button"

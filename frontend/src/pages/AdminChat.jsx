@@ -19,7 +19,7 @@ function AdminChat() {
             <div className="admin-shell-content">
                 <h1 className="admin-page-title">🗨️ Chat Rooms</h1>
                 <p className="admin-page-subtitle">
-                    You're a ⭐ Host in every room: post announcements, 📌 pin, 🗑 delete, and 🔇 pause a singer's messages.
+                    You're a ⭐ Host in every room: post announcements, 📊 start polls and quizzes, 📌 pin, 🗑 delete, and 🔇 pause a singer's messages. Private chats stay private - hosts can't read other people's.
                 </p>
 
                 <ChatRooms mode="admin" />
