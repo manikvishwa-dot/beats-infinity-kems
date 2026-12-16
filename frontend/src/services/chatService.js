@@ -53,6 +53,7 @@ export const chatClient = (mode, singerId) => {
         photoSignature: key => send("POST", `/rooms/${room(key)}/photo-signature`, {}),
         openDm: memberKey => send("POST", "/dms", { with: memberKey }),
         vote: (messageId, option) => send("POST", `/messages/${encodeURIComponent(messageId)}/vote`, { option }),
+        react: (messageId, emoji) => send("POST", `/messages/${encodeURIComponent(messageId)}/react`, { emoji }),
         // singers only
         block: (memberKey, blocked) => send("POST", "/blocks", { member_key: memberKey, blocked }),
         // chat moderators (singers)

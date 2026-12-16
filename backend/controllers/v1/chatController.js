@@ -46,6 +46,8 @@ const CLEANUP_EVERY_MS = 60 * 60 * 1000;
 const MAX_MUTE_MINUTES = 7 * 24 * 60;
 const MAX_POLL_OPTIONS = 6;
 const MAX_OPTION = 80;
+const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "👏"];
+const REACT_GAP_MS = 400;
 
 const PHOTO_FOLDER = "BeatsChat";
 // Applied by Cloudinary on upload: the stored photo is at most
@@ -375,7 +377,7 @@ const loadRooms = async (actor, { withDms = true } = {}) => {
     return [
         { key: "announcements", name: "Announcements", kind: "announcements", read_only: !actor.isAdmin, can_post: actor.isAdmin },
         ...eventRooms,
-        { key: "lobby", name: "Lobby", kind: "lobby", read_only: false, can_post: true },
+        { key: "lobby", name: "General Chat", kind: "lobby", read_only: false, can_post: true },
         ...dmRooms
     ];
 
@@ -565,7 +567,23 @@ const pollFor = (row, votes, actor) => {
 
 };
 
-const shape = (row, actor, votesByMessage) => ({
+// Reactions: [{ emoji, count, mine, names }] in REACTIONS order
+const reactionsOf = (row, actor, reactionsByMessage) => {
+    const list = reactionsByMessage?.get(row.id) || [];
+    return REACTIONS
+        .map(emoji => {
+            const people = list.filter(item => item.emoji === emoji);
+            return {
+                emoji,
+                count: people.length,
+                mine: people.some(item => item.member_key === actor.key),
+                names: people.slice(0, 12).map(item => item.member_name || "Someone")
+            };
+        })
+        .filter(item => item.count > 0);
+};
+
+const shape = (row, actor, votesByMessage, reactionsByMessage) => ({
     id: row.id,
     kind: row.kind || "text",
     sender_type: row.sender_type,
@@ -576,6 +594,7 @@ const shape = (row, actor, votesByMessage) => ({
     body: row.deleted ? "" : row.body,
     image_url: row.deleted ? null : row.image_url || null,
     poll: !row.deleted && row.kind === "poll" ? pollFor(row, votesByMessage?.get(row.id) || [], actor) : null,
+    reactions: row.deleted ? [] : reactionsOf(row, actor, reactionsByMessage),
     pinned: Boolean(row.pinned) && !row.deleted,
     deleted: Boolean(row.deleted),
     created_at: row.created_at,
@@ -583,6 +602,27 @@ const shape = (row, actor, votesByMessage) => ({
         ? row.sender_type === "singer" && row.singer_id === actor.id
         : row.sender_type === "admin" && row.admin_id === actor.id
 });
+
+// Reactions for `rows`, in one query (none until the reactions
+// migration has been run)
+const reactionsFor = async rows => {
+    const ids = [...new Set(rows.filter(row => !row.deleted).map(row => row.id))];
+    const byMessage = new Map();
+    if (ids.length === 0) return byMessage;
+    const { data, error } = await supabase
+        .from("chat_reactions")
+        .select("message_id,member_key,member_name,emoji")
+        .in("message_id", ids);
+    if (error) {
+        if (!/chat_reactions/.test(String(error.message || ""))) console.error("CHAT REACTIONS:", error.message);
+        return byMessage;
+    }
+    (data || []).forEach(item => {
+        if (!byMessage.has(item.message_id)) byMessage.set(item.message_id, []);
+        byMessage.get(item.message_id).push(item);
+    });
+    return byMessage;
+};
 
 // Poll votes for the poll messages among `rows`, in one query
 const votesFor = async rows => {
@@ -659,6 +699,55 @@ const publicRoom = room => {
 // GET  .../chat/rooms
 // ==========================================================
 
+// Each room's newest message, for the preview line in the room list
+const lastMessagesFor = async (rooms, actor) => {
+    await Promise.all(rooms.map(async room => {
+        const { data } = await selectMessages(columns => supabase
+            .from("chat_messages")
+            .select(columns)
+            .eq("room", room.key)
+            .order("id", { ascending: false })
+            .limit(1));
+        const row = data?.[0];
+        if (!row) return;
+        const preview = row.deleted
+            ? "Message removed"
+            : row.kind === "image" ? "📷 Photo"
+                : row.kind === "buzz" ? "🔔 BUZZ!"
+                    : String(row.body || "").replace(/\s+/g, " ").slice(0, 60);
+        const mine = actor.type === "singer"
+            ? row.sender_type === "singer" && row.singer_id === actor.id
+            : row.sender_type === "admin" && row.admin_id === actor.id;
+        room.last = {
+            sender_name: ["clear", "notice"].includes(row.kind) ? null : mine ? "You" : row.sender_name,
+            preview,
+            created_at: row.created_at
+        };
+    }));
+};
+
+const currentEventInvite = async rooms => {
+
+    const activeId = await getActiveEventId();
+
+    if (!activeId || rooms.some(room => room.key === `event-${activeId}`)) return null;
+
+    let { data, error } = await supabase
+        .from("events")
+        .select("name,chat_room_name,chat_closed_at")
+        .eq("id", activeId)
+        .maybeSingle();
+
+    if (error) {
+        ({ data, error } = await supabase.from("events").select("name").eq("id", activeId).maybeSingle());
+    }
+
+    if (error || !data || data.chat_closed_at) return null;
+
+    return { room_name: data.chat_room_name || data.name || "this event", event_name: data.name || "" };
+
+};
+
 const listRooms = async (req, res) => {
 
     try {
@@ -671,9 +760,16 @@ const listRooms = async (req, res) => {
         if (actor.isAdmin) await adminDmUnread(actor, rooms);
         else await unreadFor(actor, rooms);
 
+        const [invite] = await Promise.all([
+            actor.isAdmin ? null : currentEventInvite(rooms),
+            lastMessagesFor(rooms, actor)
+        ]);
+
         return res.status(200).json({
             success: true,
             ready: true,
+            // The current event's room, when this singer can't see it yet
+            current_event_invite: invite,
             photos: photosReady() && part2Ready !== false,
             me: { name: actor.name, is_admin: actor.isAdmin, is_moderator: Boolean(actor.isModerator), key: actor.key },
             rooms: rooms.map(publicRoom)
@@ -786,7 +882,10 @@ const getMessages = async (req, res) => {
             changedRows = data || [];
         }
 
-        const votes = await votesFor([...rows, ...pinnedRows, ...changedRows]);
+        const [votes, reacts] = await Promise.all([
+            votesFor([...rows, ...pinnedRows, ...changedRows]),
+            reactionsFor([...rows, ...changedRows])
+        ]);
 
         await notePresence(actor, room.key);
 
@@ -842,9 +941,9 @@ const getMessages = async (req, res) => {
         return res.status(200).json({
             success: true,
             room: { ...publicRoom(room), blocked },
-            messages: rows.map(row => shape(row, actor, votes)),
+            messages: rows.map(row => shape(row, actor, votes, reacts)),
             pinned: afterId === 0 ? pinnedRows.map(row => shape(row, actor, votes)) : null,
-            changed: changedRows.map(row => shape(row, actor, votes)),
+            changed: changedRows.map(row => shape(row, actor, votes, reacts)),
             online: (online.data || []).map(row => ({
                 key: row.member_key,
                 name: row.name,
@@ -1261,7 +1360,7 @@ const vote = async (req, res) => {
 
         if (freshError) throw freshError;
 
-        return res.status(200).json({ success: true, message: shape(fresh, actor, await votesFor([fresh])) });
+        return res.status(200).json({ success: true, message: shape(fresh, actor, await votesFor([fresh]), await reactionsFor([fresh])) });
 
     }
 
@@ -1326,7 +1425,7 @@ const moderateMessage = async (req, res) => {
             deletePhotos([current.image_public_id]);
         }
 
-        return res.status(200).json({ success: true, message: shape(data, actor, await votesFor([data])) });
+        return res.status(200).json({ success: true, message: shape(data, actor, await votesFor([data]), await reactionsFor([data])) });
 
     }
 
@@ -1629,6 +1728,96 @@ const setModerator = async (req, res) => {
 };
 
 
+// ==========================================================
+// POST .../chat/messages/:id/react   { emoji }
+// One reaction per person: another emoji replaces it, the same
+// one removes it. Singers can react to Announcements too.
+// ==========================================================
+
+const lastReact = new Map();
+
+const react = async (req, res) => {
+
+    try {
+
+        const actor = await actorOf(req);
+        const id = parseInt(req.params.id, 10);
+        const emoji = String(req.body?.emoji || "");
+
+        if (!id) throw httpError(400, "Invalid message.");
+        if (!REACTIONS.includes(emoji)) throw httpError(400, "Pick one of the reactions.");
+
+        const { data: message, error } = await supabase
+            .from("chat_messages")
+            .select("id,room,kind,deleted")
+            .eq("id", id)
+            .maybeSingle();
+
+        if (error) throw error;
+        if (!message || message.deleted || ["clear", "notice"].includes(message.kind)) throw httpError(404, "That message wasn't found.");
+
+        const room = await roomFor(actor, message.room);
+
+        if (!room.can_post && room.kind !== "announcements") throw httpError(403, "This room is closed.");
+
+        if (Date.now() - (lastReact.get(actor.key) || 0) < REACT_GAP_MS) throw httpError(429, "One moment…");
+        lastReact.set(actor.key, Date.now());
+        trimMap(lastReact, 60 * 1000);
+
+        const { data: existing, error: existingError } = await supabase
+            .from("chat_reactions")
+            .select("emoji")
+            .eq("message_id", id)
+            .eq("member_key", actor.key)
+            .maybeSingle();
+
+        if (existingError) {
+            if (/chat_reactions/.test(String(existingError.message || ""))) {
+                throw httpError(503, "Reactions need a one-time database update - run backend/migrations/2026-12-16_chat_reactions.sql in the Supabase SQL editor.");
+            }
+            throw existingError;
+        }
+
+        const { error: saveError } = existing?.emoji === emoji
+            ? await supabase.from("chat_reactions").delete().eq("message_id", id).eq("member_key", actor.key)
+            : await supabase.from("chat_reactions").upsert({
+                message_id: id,
+                member_key: actor.key,
+                member_name: actor.name,
+                emoji,
+                reacted_at: new Date().toISOString()
+            }, { onConflict: "message_id,member_key" });
+
+        if (saveError) throw saveError;
+
+        // Others' open chats pick up the change
+        await supabase
+            .from("chat_messages")
+            .update({ changed_at: new Date().toISOString() })
+            .eq("id", id);
+
+        const { data: fresh, error: freshError } = await selectMessages(columns => supabase
+            .from("chat_messages")
+            .select(columns)
+            .eq("id", id)
+            .single());
+
+        if (freshError) throw freshError;
+
+        return res.status(200).json({
+            success: true,
+            message: shape(fresh, actor, await votesFor([fresh]), await reactionsFor([fresh]))
+        });
+
+    }
+
+    catch (error) {
+        return sendError(res, error, "CHAT REACT:", "Unable to save your reaction.");
+    }
+
+};
+
+
 module.exports = {
     listRooms,
     unreadTotal,
@@ -1643,7 +1832,8 @@ module.exports = {
     clearRoom,
     updateRoom,
     removeAsModerator,
-    setModerator
+    setModerator,
+    react
 };
 
 // For tests only

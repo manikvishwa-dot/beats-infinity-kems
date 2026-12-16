@@ -221,7 +221,7 @@ function AppRoutes() {
                 element={<SingerDashboard />}
             />
 
-            {/* Chat rooms - Lobby, Announcements, a room per event */}
+            {/* Chat rooms - General Chat (lobby), Announcements, a room per event */}
             <Route
                 path="/singer-chat"
                 element={<SingerChat />}

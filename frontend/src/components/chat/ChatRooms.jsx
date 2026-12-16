@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { chatClient, uploadChatPhoto } from "../../services/chatService";
 
@@ -23,13 +24,18 @@ const QUIET_AFTER_MS = 2 * 60 * 1000;
 const MAX_MESSAGE = 500;
 const KEEP_MESSAGES = 300;
 
-const EMOJIS = [
-    "😀", "😂", "🤣", "😊", "😍", "🥰", "😎", "🤩", "😇", "🙂",
-    "😉", "😋", "🤔", "😅", "😢", "😭", "😮", "😴", "🥳", "🤗",
-    "🙏", "👏", "🙌", "👍", "👌", "✌️", "💪", "🤝", "👋", "🫶",
-    "❤️", "💖", "💯", "✨", "🔥", "🌟", "🎉", "🎊", "🎂", "🌸",
-    "🎤", "🎶", "🎵", "🎼", "🎧", "🎹", "🎸", "🥁", "🎺", "🎻"
+// Emoji panel tabs (shown in Google's free Noto Color Emoji)
+const EMOJI_GROUPS = [
+    { label: "😀 Smileys", emojis: ["😀","😃","😄","😁","😆","😂","🤣","😊","😇","🙂","😉","😌","😍","🥰","😘","😋","😛","😜","🤪","😎","🤩","🥳","🤗","🤭","🤔","🤫","😏","😅","😬","😮","😲","😳","🥺","😢","😭","😤","😡","🤯","😴","🤤","😷","🤒","🥴","😵","🤠","🤓","😈","👻","🙈","🙉"] },
+    { label: "❤️ Love", emojis: ["❤️","🧡","💛","💚","💙","💜","🤎","🖤","🤍","💖","💗","💓","💞","💕","💘","💝","💟","❣️","💌","💋","😻","💐","🌹","🥀","🌷","🌺","💍","🫶","💑","💏"] },
+    { label: "👍 Hands", emojis: ["👍","👎","👌","✌️","🤞","🤟","🤘","🤙","👋","🙌","👏","🙏","🤝","💪","🫡","☝️","👆","👇","👉","👈","✋","🤚","🖐️","🫰","🤌","✍️","💅","🙋","🙆","🙇"] },
+    { label: "🎤 Music & party", emojis: ["🎤","🎧","🎶","🎵","🎼","🎹","🎸","🥁","🎺","🎷","🎻","🪕","📻","🎙️","💃","🕺","🎉","🎊","🎈","🎂","🎁","🏆","🥇","🌟","⭐","✨","🔥","💯","🎬","📸"] },
+    { label: "☕ Food", emojis: ["☕","🍵","🧃","🥤","🍹","🍰","🧁","🍫","🍩","🍪","🍦","🍕","🍔","🍟","🌮","🍿","🥗","🍛","🍚","🍜","🥘","🍎","🍌","🍉","🍇","🥭","🍓","🥥","🌶️","🍯"] },
+    { label: "🌸 Nature", emojis: ["🌸","🌼","🌻","🌞","🌙","⭐","🌈","☁️","⚡","🌊","🌴","🍀","🦋","🐝","🐶","🐱","🦁","🐯","🐘","🦚","🦜","🐒","🐢","🐠","🌍","❄️","🌧️","☔","🔆","🌺"] }
 ];
+
+// Quick reactions on a message (the server accepts only these)
+const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "👏"];
 
 const MUTE_CHOICES = [
     { minutes: 15, label: "15 min" },
@@ -51,6 +57,67 @@ const dayOf = iso =>
 const genderClass = gender =>
     gender === "male" ? "male" : gender === "female" ? "female" : "";
 
+// Colourful initials avatar - the same colours for the same name
+const AVATAR_COLOURS = [
+    ["#FF8A65", "#FF5E8E"], ["#7C6CF2", "#A78BFA"], ["#34C3A0", "#5EE0B5"],
+    ["#4FA8FF", "#6FD3FF"], ["#FFB547", "#FFD166"], ["#F06EB4", "#FF9BD2"],
+    ["#26A69A", "#80CBC4"], ["#9575CD", "#CE93D8"], ["#EF5350", "#FF8A80"]
+];
+
+const initialsOf = name =>
+    String(name || "?")
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(word => word[0])
+        .join("")
+        .toUpperCase() || "?";
+
+const colourOf = name => {
+    let hash = 0;
+    for (const char of String(name || "")) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+    return AVATAR_COLOURS[hash % AVATAR_COLOURS.length];
+};
+
+function Avatar({ name, host = false, online = false, size = 36 }) {
+    const [from, to] = host ? ["#FFB547", "#FF7A59"] : colourOf(name);
+    return (
+        <span
+            className="chat-avatar"
+            style={{ width: size, height: size, fontSize: size * 0.38, background: `linear-gradient(135deg, ${from}, ${to})` }}
+            aria-hidden="true"
+        >
+            {host ? "⭐" : initialsOf(name)}
+            {online && <span className="chat-avatar-dot" />}
+        </span>
+    );
+}
+
+// Room tiles: icon + colours by kind
+const ROOM_TILE = {
+    announcements: ["#FFB547", "#FF7A59"],
+    event: ["#7C6CF2", "#B07CFF"],
+    lobby: ["#34C3A0", "#4FA8FF"]
+};
+
+// "5:20 pm" today, "Mon" this week, else "12 Dec"
+const whenOf = iso => {
+    const date = new Date(iso);
+    const now = new Date();
+    if (date.toDateString() === now.toDateString()) return timeOf(iso);
+    if (now - date < 6 * 86400000) return date.toLocaleDateString("en-IN", { weekday: "short" });
+    return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+};
+
+// Same person, same day, within 5 minutes -> one group, one avatar
+const sameGroup = (previous, message) =>
+    Boolean(previous) &&
+    !["clear", "notice"].includes(previous.kind) &&
+    previous.sender_key === message.sender_key &&
+    dayOf(previous.created_at) === dayOf(message.created_at) &&
+    new Date(message.created_at) - new Date(previous.created_at) < 5 * 60 * 1000;
+
 function ChatRooms({ mode = "singer", singerId }) {
 
     const client = useMemo(() => chatClient(mode, singerId), [mode, singerId]);
@@ -68,11 +135,15 @@ function ChatRooms({ mode = "singer", singerId }) {
     const [notReady, setNotReady] = useState(false);
     const [loadingRoom, setLoadingRoom] = useState(true);
     const [showEmoji, setShowEmoji] = useState(false);
+    const [emojiTab, setEmojiTab] = useState(0);
+    const [reactFor, setReactFor] = useState(null);
     const [showPeople, setShowPeople] = useState(false);
     const [muteFor, setMuteFor] = useState(null);
 
     // Part 2: photos, private chats, BUZZ!, polls
     const [photosOn, setPhotosOn] = useState(false);
+    // The current event's room, when this singer hasn't signed up yet
+    const [invite, setInvite] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [shaking, setShaking] = useState(false);
     const [blocked, setBlocked] = useState(false);
@@ -106,6 +177,7 @@ function ChatRooms({ mode = "singer", singerId }) {
         });
         setMe(result.me || null);
         setPhotosOn(Boolean(result.photos));
+        setInvite(result.current_event_invite || null);
         setActiveKey(current => {
             if (current && (result.rooms || []).some(room => room.key === current)) return current;
             const firstEvent = (result.rooms || []).find(room => room.kind === "event" && !room.read_only);
@@ -338,6 +410,29 @@ function ChatRooms({ mode = "singer", singerId }) {
         }
     };
 
+    // ------------------------------------------------------
+    // REACTIONS
+    // ------------------------------------------------------
+
+    const canReact = message =>
+        !message.deleted &&
+        message.kind !== "clear" &&
+        message.kind !== "notice" &&
+        Boolean(activeRoom) &&
+        (activeRoom.can_post || activeRoom.kind === "announcements");
+
+    const sendReaction = async (message, emoji) => {
+        setReactFor(null);
+        try {
+            const result = await client.react(message.id, emoji);
+            setError("");
+            merge({ messages: [], changed: [result.message], online, muted_until: mutedUntil, server_time: sinceRef.current });
+        }
+        catch (requestError) {
+            if (requestError.status !== 429) setError(requestError.message || "Unable to save your reaction.");
+        }
+    };
+
     const addEmoji = emoji => {
         setDraft(current => (current + emoji).slice(0, MAX_MESSAGE));
         inputRef.current?.focus();
@@ -517,7 +612,6 @@ function ChatRooms({ mode = "singer", singerId }) {
             const result = await client.updateRoom(activeKey, change);
             setError("");
             setRooms(current => current.map(room => (room.key === result.room.key ? { ...room, ...result.room, unread: 0 } : room)));
-            lastActivityRef.current = Date.now();
         }
         catch (requestError) {
             setError(requestError.message || "Unable to update the room.");
@@ -709,11 +803,24 @@ function ChatRooms({ mode = "singer", singerId }) {
 
     return (
 
+        <>
+
+        {invite && !client.isAdmin && (
+            <div className="chat-invite" role="note">
+                <span className="chat-invite-icon" aria-hidden="true">🎤</span>
+                <div>
+                    <b>{invite.room_name}</b> chat room is open for this event's singers!
+                    <small>Register for the event - pick your songs and send your payment - and the room appears here straight away.</small>
+                </div>
+                <Link to="/singer-dashboard" className="chat-invite-btn">Pick my songs</Link>
+            </div>
+        )}
+
         <div className={`chat-shell${shaking ? " is-buzzed" : ""}`}>
 
             {/* ---------- ROOMS ---------- */}
             <nav className="chat-rooms" aria-label="Chat rooms">
-                <h2>Rooms</h2>
+                <h2>Chats</h2>
                 <ul>
                     {rooms.map((room, index) => (
                         <li key={room.key} className={room.kind === "dm" && rooms[index - 1]?.kind !== "dm" ? "chat-dm-start" : undefined}>
@@ -723,14 +830,34 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 onClick={() => { setShowPeople(false); setActiveKey(room.key); }}
                                 aria-current={room.key === activeKey ? "true" : undefined}
                             >
-                                <span aria-hidden="true">{ROOM_ICON[room.kind] || "💬"}</span>
-                                <span className={`chat-room-name${room.kind === "dm" ? ` chat-name ${genderClass(room.other?.gender)}` : ""}`}>
-                                    {room.kind === "dm" && room.other?.is_admin ? "⭐ " : ""}{room.name}
-                                </span>
-                                {room.read_only && room.kind === "event" && <small>closed</small>}
-                                {room.unread > 0 && room.key !== activeKey && (
-                                    <span className="chat-unread">{room.unread > 99 ? "99+" : room.unread}</span>
+                                {room.kind === "dm" ? (
+                                    <Avatar name={room.name} host={room.other?.is_admin} size={40} />
+                                ) : (
+                                    <span
+                                        className="chat-room-tile"
+                                        style={{ background: `linear-gradient(135deg, ${(ROOM_TILE[room.kind] || ROOM_TILE.lobby).join(", ")})` }}
+                                        aria-hidden="true"
+                                    >
+                                        {ROOM_ICON[room.kind] || "💬"}
+                                    </span>
                                 )}
+                                <span className="chat-room-text">
+                                    <span className="chat-room-name">
+                                        {room.name}
+                                        {room.read_only && room.kind === "event" && <small> · closed</small>}
+                                    </span>
+                                    <span className="chat-room-preview">
+                                        {room.last
+                                            ? <>{room.last.sender_name && <b>{room.last.sender_name}: </b>}{room.last.preview}</>
+                                            : room.kind === "dm" ? "Private chat" : "No messages yet"}
+                                    </span>
+                                </span>
+                                <span className="chat-room-meta">
+                                    {room.last && <time dateTime={room.last.created_at}>{whenOf(room.last.created_at)}</time>}
+                                    {room.unread > 0 && room.key !== activeKey && (
+                                        <span className="chat-unread">{room.unread > 99 ? "99+" : room.unread}</span>
+                                    )}
+                                </span>
                             </button>
                         </li>
                     ))}
@@ -742,8 +869,9 @@ function ChatRooms({ mode = "singer", singerId }) {
 
                 <header className="chat-main-header">
                     <div>
-                        <h2>{ROOM_ICON[activeRoom?.kind] || "💬"} {activeRoom?.name || "Chat"}</h2>
+                        <h2>{activeRoom?.name || "Chat"}</h2>
                         <small>
+                            <span className="chat-online-count">{online.length} online</span>{" · "}
                             {activeRoom?.kind === "announcements"
                                 ? "News from the Beats Infinity team"
                                 : activeRoom?.kind === "event"
@@ -781,7 +909,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                         onClick={() => setShowPeople(current => !current)}
                         aria-expanded={showPeople}
                     >
-                        🟢 {online.length} here
+                        🟢 <span className="chat-people-toggle-label">Online</span>
                     </button>
                 </header>
 
@@ -814,6 +942,7 @@ function ChatRooms({ mode = "singer", singerId }) {
 
                         const day = dayOf(message.created_at);
                         const showDay = index === 0 || day !== dayOf(messages[index - 1].created_at);
+                        const grouped = !showDay && sameGroup(messages[index - 1], message);
 
                         return (
                             <div key={message.id}>
@@ -823,13 +952,16 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 {message.kind === "clear" || message.kind === "notice" ? (
                                     <div className="chat-day chat-cleared">{message.body}</div>
                                 ) : (
-                                <div className={`chat-message${message.mine ? " mine" : ""}${message.sender_type === "admin" ? " host" : ""}`}>
+                                <div className={`chat-row${message.mine ? " mine" : ""}${grouped ? " grouped" : ""}`}>
+                                {grouped
+                                    ? <span className="chat-avatar-space" aria-hidden="true" />
+                                    : <Avatar name={message.sender_name} host={message.sender_type === "admin"} />}
+                                <div className={`chat-message${message.mine ? " mine" : ""}${message.sender_type === "admin" ? " host" : ""}${message.kind === "image" ? " photo" : ""}`}>
                                     <div className="chat-message-head">
                                         <span className={`chat-name ${genderClass(message.sender_gender)}`}>
                                             {message.sender_type === "admin" ? "⭐ " : ""}{message.sender_name}
                                         </span>
                                         {message.sender_type === "admin" && <span className="chat-host-tag">Host</span>}
-                                        <time dateTime={message.created_at}>{timeOf(message.created_at)}</time>
                                         {!client.isAdmin && me?.is_moderator && !message.deleted && activeRoom?.kind !== "dm" && message.sender_type === "singer" && message.kind !== "clear" && (
                                             <span className="chat-tools">
                                                 <button type="button" title="Remove this message (moderator)" onClick={() => moderate(message, { deleted: true })}>🗑</button>
@@ -880,6 +1012,46 @@ function ChatRooms({ mode = "singer", singerId }) {
                                     ) : (
                                         <p className="chat-body">{message.body}</p>
                                     )}
+                                    <div className="chat-message-foot">
+                                    {canReact(message) && (
+                                        <div className="chat-reactions">
+                                            {(message.reactions || []).map(item => (
+                                                <button
+                                                    type="button"
+                                                    key={item.emoji}
+                                                    className={`chat-reaction${item.mine ? " mine" : ""}`}
+                                                    title={item.names.join(", ")}
+                                                    aria-label={`${item.emoji} ${item.count}${item.mine ? " - you reacted, tap to remove" : ""}`}
+                                                    onClick={() => sendReaction(message, item.emoji)}
+                                                >
+                                                    <span className="chat-emoji">{item.emoji}</span> {item.count}
+                                                </button>
+                                            ))}
+                                            <span className="chat-react-wrap">
+                                                <button
+                                                    type="button"
+                                                    className="chat-react-add"
+                                                    aria-label="React to this message"
+                                                    aria-expanded={reactFor === message.id}
+                                                    onClick={() => setReactFor(current => (current === message.id ? null : message.id))}
+                                                >
+                                                    <span className="chat-emoji">😊</span>+
+                                                </button>
+                                                {reactFor === message.id && (
+                                                    <span className="chat-react-picker" role="menu">
+                                                        {REACTIONS.map(emoji => (
+                                                            <button type="button" role="menuitem" key={emoji} className="chat-emoji" aria-label={`React ${emoji}`} onClick={() => sendReaction(message, emoji)}>
+                                                                {emoji}
+                                                            </button>
+                                                        ))}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </div>
+                                    )}
+                                        <time dateTime={message.created_at}>{timeOf(message.created_at)}</time>
+                                    </div>
+                                </div>
                                 </div>
                                 )}
 
@@ -909,7 +1081,22 @@ function ChatRooms({ mode = "singer", singerId }) {
 
                         {showEmoji && (
                             <div className="chat-emoji-panel" role="dialog" aria-label="Smileys">
-                                {EMOJIS.map(emoji => (
+                                <div className="chat-emoji-tabs" role="tablist">
+                                    {EMOJI_GROUPS.map((group, index) => (
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            key={group.label}
+                                            className={index === emojiTab ? "active" : ""}
+                                            aria-selected={index === emojiTab}
+                                            title={group.label.slice(group.label.indexOf(" ") + 1)}
+                                            onClick={() => setEmojiTab(index)}
+                                        >
+                                            {group.label.split(" ")[0]}
+                                        </button>
+                                    ))}
+                                </div>
+                                {EMOJI_GROUPS[emojiTab].emojis.map(emoji => (
                                     <button type="button" key={emoji} onClick={() => addEmoji(emoji)} aria-label={`Add ${emoji}`}>
                                         {emoji}
                                     </button>
@@ -990,13 +1177,13 @@ function ChatRooms({ mode = "singer", singerId }) {
 
             {/* ---------- WHO'S HERE ---------- */}
             <aside className={`chat-people${showPeople ? " open" : ""}`} aria-label="Who's in the room">
-                <h2>In this room ({online.length})</h2>
+                <h2>Online now <span className="chat-count">{online.length}</span></h2>
                 <ul>
                     {online.map(person => (
                         <li key={person.key}>
-                            <span className="chat-online-dot" aria-hidden="true" />
+                            <Avatar name={person.name} host={person.is_admin} online size={34} />
                             <span className={`chat-name ${genderClass(person.gender)}`}>
-                                {person.is_admin ? "⭐ " : ""}{person.name}
+                                {person.name}
                             </span>
                             {person.is_admin && <span className="chat-host-tag">Host</span>}
                             {person.is_moderator && <span className="chat-host-tag chat-mod-tag" title="Chat moderator">🛡 Mod</span>}
@@ -1049,6 +1236,8 @@ function ChatRooms({ mode = "singer", singerId }) {
             </aside>
 
         </div>
+
+        </>
 
     );
 

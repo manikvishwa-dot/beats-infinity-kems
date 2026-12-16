@@ -28,7 +28,7 @@ function ChatEntry({ singerId }) {
             <span className="chat-entry-icon" aria-hidden="true">💬</span>
             <span className="chat-entry-text">
                 <b>Chat Rooms</b>
-                <small>Event updates, Lobby chat and Announcements</small>
+                <small>Event updates, General Chat and Announcements</small>
             </span>
             {unread > 0 && (
                 <span className="chat-entry-unread" aria-label={`${unread} unread messages`}>

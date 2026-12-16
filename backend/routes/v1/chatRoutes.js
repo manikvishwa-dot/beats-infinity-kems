@@ -14,7 +14,8 @@ const {
     clearRoom,
     updateRoom,
     removeAsModerator,
-    setModerator
+    setModerator,
+    react
 } = require("../../controllers/v1/chatController");
 
 const { requireAdmin } = require("../../middleware/requireAdminAuth");
@@ -38,6 +39,7 @@ publicRouter.post("/dms", openDm);
 publicRouter.post("/blocks", setBlock);
 publicRouter.post("/messages/:id/vote", vote);
 publicRouter.post("/messages/:id/remove", removeAsModerator);
+publicRouter.post("/messages/:id/react", react);
 
 const adminRouter = express.Router();
 
@@ -52,6 +54,7 @@ adminRouter.post("/chat/rooms/:room/mute", requireAdmin, muteSinger);
 adminRouter.post("/chat/rooms/:room/clear", requireAdmin, clearRoom);
 adminRouter.put("/chat/rooms/:room", requireAdmin, updateRoom);
 adminRouter.post("/chat/moderators", requireAdmin, setModerator);
+adminRouter.post("/chat/messages/:id/react", requireAdmin, react);
 
 module.exports = {
     publicRouter,
