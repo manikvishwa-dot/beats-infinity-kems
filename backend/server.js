@@ -71,6 +71,9 @@ const brainRoutes =
 const feedbackRoutes =
     require("./routes/v1/feedbackRoutes");
 
+const chatRoutes =
+    require("./routes/v1/chatRoutes");
+
 const galleryRoutes =
     require("./routes/v1/galleryRoutes");
 
@@ -337,6 +340,21 @@ app.use(
 app.use(
     "/api/v1/feedback",
     feedbackRoutes.publicRouter
+);
+
+
+// ----------------------------------------------------------
+// CHAT ROOMS - Lobby, Announcements, a room per event
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/admin",
+    chatRoutes.adminRouter
+);
+
+app.use(
+    "/api/v1/chat",
+    chatRoutes.publicRouter
 );
 
 

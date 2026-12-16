@@ -50,6 +50,8 @@ import JourneyManagement from "../pages/JourneyManagement";
 import Maggie from "../pages/Maggie";
 import BrainQuestions from "../pages/BrainQuestions";
 import AdminFeedback from "../pages/AdminFeedback";
+import AdminChat from "../pages/AdminChat";
+import SingerChat from "../pages/SingerChat";
 import SuperAdminDashboard from "../pages/SuperAdminDashboard";
 import ComparisonDashboard from "../pages/ComparisonDashboard";
 import RequireAdminAuth from "../components/admin/RequireAdminAuth";
@@ -219,6 +221,12 @@ function AppRoutes() {
                 element={<SingerDashboard />}
             />
 
+            {/* Chat rooms - Lobby, Announcements, a room per event */}
+            <Route
+                path="/singer-chat"
+                element={<SingerChat />}
+            />
+
 
             {/* ==================================================
                 OLD DASHBOARD ROUTE
@@ -346,6 +354,15 @@ function AppRoutes() {
                 element={
                     <RequireAdminAuth>
                         <AdminFeedback />
+                    </RequireAdminAuth>
+                }
+            />
+
+            <Route
+                path="/admin/chat"
+                element={
+                    <RequireAdminAuth>
+                        <AdminChat />
                     </RequireAdminAuth>
                 }
             />

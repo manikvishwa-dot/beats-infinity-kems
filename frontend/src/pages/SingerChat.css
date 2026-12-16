@@ -1,0 +1,51 @@
+/* ==========================================================
+   CHAT ROOMS - singer page
+   ========================================================== */
+
+.singer-chat-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 16px 16px 28px;
+    font-family: "Poppins", system-ui, sans-serif;
+    color: #EDEDF5;
+}
+
+.singer-chat-top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.singer-chat-top h1 {
+    margin: 0;
+    font-size: 1.35rem;
+}
+
+.singer-chat-back {
+    color: #FFD27A;
+    font-size: 0.9rem;
+    text-decoration: none;
+}
+
+.singer-chat-back:hover,
+.singer-chat-back:focus-visible {
+    text-decoration: underline;
+}
+
+.singer-chat-login {
+    padding: 28px;
+    border-radius: 18px;
+    background: #15142b;
+    text-align: center;
+}
+
+.singer-chat-login a {
+    color: #FFD27A;
+}
+
+@media (max-width: 860px) {
+    .singer-chat-page {
+        padding: 10px 8px 16px;
+    }
+}

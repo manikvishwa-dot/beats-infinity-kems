@@ -57,7 +57,8 @@ const NAV_GROUPS = [
             { label: "Journey", path: "/admin/journey", icon: "🖼️" },
             { label: "Maggie", path: "/admin/maggie", icon: "🕵️" },
             { label: "Ask Mr.Brain", path: "/admin/brain", icon: "💬", badge: "brain" },
-            { label: "Singer Feedback", path: "/admin/feedback", icon: "💡", badge: "feedback" }
+            { label: "Singer Feedback", path: "/admin/feedback", icon: "💡", badge: "feedback" },
+            { label: "Chat Rooms", path: "/admin/chat", icon: "🗨️" }
         ]
     }
 

@@ -17,6 +17,8 @@ import BirthdayGreeting
     from "../components/dashboard/BirthdayGreeting/BirthdayGreeting";
 import SingerFeedback
     from "../components/dashboard/SingerFeedback/SingerFeedback";
+import ChatEntry
+    from "../components/dashboard/ChatEntry/ChatEntry";
 import { getMyPairing } from "../services/pairingService";
 import { getMyWallet } from "../services/walletService";
 
@@ -153,6 +155,11 @@ function SingerDashboard() {
                     👛 Wallet balance: <strong>₹{walletBalance.toLocaleString("en-IN")}</strong> - applied automatically to your next event's fee.
                 </p>
             )}
+
+            {/* Chat rooms - with unread count */}
+            <ChatEntry
+                singerId={singerId}
+            />
 
             <PairingStatus
                 singerId={singerId}
