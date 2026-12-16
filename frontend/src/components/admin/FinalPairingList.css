@@ -1201,3 +1201,11 @@ select.final-input {
         justify-content: flex-end;
     }
 }
+
+.change-log-action.song_changed {
+
+    background: rgba(255, 193, 7, 0.14);
+
+    color: #f0b400;
+
+}

@@ -53,6 +53,9 @@ const songPoolRoutes =
 const songDraftRoutes =
     require("./routes/v1/songDraftRoutes");
 
+const songChangeRoutes =
+    require("./routes/v1/songChangeRoutes");
+
 const eventRoutes =
     require("./routes/v1/eventRoutes");
 
@@ -346,6 +349,17 @@ app.use(
 app.use(
     "/api/v1/song-drafts",
     songDraftRoutes
+);
+
+
+// ----------------------------------------------------------
+// SONG CHANGES - a singer changes an unpaired song after
+// payment (SINGER-FACING)
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/song-changes",
+    songChangeRoutes
 );
 
 

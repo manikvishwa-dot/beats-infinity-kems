@@ -15,6 +15,10 @@ import "./FinalPairingList.css";
 
 const describe = value => {
     if (!value) return "";
+    // A singer changed one of their own songs after paying
+    if (value.section) {
+        return `${value.singer} (${value.section}) · ${value.song || "—"}${value.movie ? ` (${value.movie})` : ""}`;
+    }
     if (value.singer && value.removed) {
         const pairs = Number(value.pairings_removed || 0);
         return `${value.singer} (${value.gender || "singer"}) removed from the event${pairs ? ` - ${pairs} pairing${pairs === 1 ? "" : "s"} removed` : ""}`;
@@ -195,11 +199,11 @@ function PairingChangeLog({ eventId, onRolledBack }) {
                                         <td>{formatWhen(entry.created_at)}</td>
                                         <td>
                                             <span className={`change-log-action ${entry.action}`}>
-                                                {entry.action === "singer_added" ? "singer added" : entry.action === "singer_removed" ? "singer removed" : entry.action}
+                                                {entry.action === "singer_added" ? "singer added" : entry.action === "singer_removed" ? "singer removed" : entry.action === "song_changed" ? "song changed by singer" : entry.action}
                                             </span>
                                         </td>
                                         <td>
-                                            {entry.action === "changed" ? (
+                                            {entry.action === "changed" || entry.action === "song_changed" ? (
                                                 <>
                                                     <div className="change-log-before">{describe(entry.before_value)}</div>
                                                     <div>→ {describe(entry.after_value)}</div>

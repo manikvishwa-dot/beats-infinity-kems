@@ -39,7 +39,9 @@ function SongPicker({
     songLimit,
     hasSolo,
     disabled,
-    onAdd
+    onAdd,
+    // Optional button text (e.g. "Change to this song")
+    addLabel
 }) {
 
     const [title, setTitle] = useState("");
@@ -535,7 +537,9 @@ function SongPicker({
             >
                 {adding
                     ? "Checking…"
-                    : effectiveKind === "solo"
+                    : addLabel
+                        ? addLabel
+                        : effectiveKind === "solo"
                         ? "Add as my solo"
                         : effectiveKind === "male_duet"
                             ? "Add as a male duet"

@@ -1,0 +1,379 @@
+// ==========================================================
+// BEATS INFINITY - SINGERS CHANGE THEIR OWN SONGS AFTER PAYMENT
+// ==========================================================
+//
+// GET /api/v1/song-changes?singer_id=UUID
+//     The singer's songs for the active event (duets, male
+//     duets, solo) and whether each one can still be changed.
+//
+// PUT /api/v1/song-changes
+//     { singer_id, old_song_id, title, movie }
+//     Swaps one song for a new one, in the same section. Takes
+//     effect straight away and is written to the change log.
+//
+// RULE: once a song is paired - or a pairing on it is waiting
+// for the team's approval - only an admin can change it. An
+// approved solo is locked the same way.
+//
+// Works for a Pending or a Paid payment. On a Paid payment the
+// duet's song request is moved to the new song as well.
+// ==========================================================
+
+const { supabase } = require("../../config/supabase");
+const { getActiveEventId } = require("../../utils/activeEvent");
+const { songKey } = require("../../utils/songMatch");
+const { findCatalogueConflicts } = require("./songPoolController");
+
+const ACTIVE = ["Pending", "Approved"];
+const MAX_TEXT = 200;
+
+const httpError = (status, message) =>
+    Object.assign(new Error(message), { status });
+
+const cleanText = value =>
+    value === null || value === undefined ? "" : String(value).trim();
+
+const idsOf = value =>
+    Array.isArray(value) ? value.map(String).filter(Boolean) : [];
+
+const keyOf = song => `${songKey(song?.title)}|${songKey(song?.movie)}`;
+
+const SECTION_LABEL = { duet: "duet", male_duet: "male duet", solo: "solo" };
+
+
+// ----------------------------------------------------------
+// Everything about the singer's songs this event
+// ----------------------------------------------------------
+
+const loadSongs = async singerId => {
+
+    if (!singerId) throw httpError(400, "singer_id is required.");
+
+    const { data: singer, error: singerError } = await supabase
+        .from("singers")
+        .select("id,singer_name,gender")
+        .eq("id", singerId)
+        .maybeSingle();
+
+    if (singerError) throw singerError;
+    if (!singer) throw httpError(404, "Singer not found. Please log in again.");
+
+    const eventId = await getActiveEventId();
+
+    if (!eventId) return { singer, eventId: null, payment: null, songs: [] };
+
+    const { data: payment, error: paymentError } = await supabase
+        .from("payments")
+        .select("*")
+        .eq("singer_id", singerId)
+        .eq("event_id", eventId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (paymentError) throw paymentError;
+
+    // Only after the singer has paid (or said they have)
+    if (!payment || !["Pending", "Paid"].includes(payment.status)) {
+        return { singer, eventId, payment: null, songs: [] };
+    }
+
+    const slots = [
+        ...idsOf(payment.selected_song_ids).map(id => ({ id, kind: "duet" })),
+        ...idsOf(payment.male_duet_song_ids).map(id => ({ id, kind: "male_duet" })),
+        ...(payment.solo_song_id ? [{ id: String(payment.solo_song_id), kind: "solo" }] : [])
+    ];
+
+    const songIds = slots.map(slot => slot.id);
+
+    // My active pairings (Pending or Approved), on any song
+    const { data: pairings, error: pairingsError } = await supabase
+        .from("pairings")
+        .select("id,song_id,source_song_id,requester_song_id,status,male_singer_id,female_singer_id")
+        .eq("event_id", eventId)
+        .or(`male_singer_id.eq.${singerId},female_singer_id.eq.${singerId}`)
+        .in("status", ACTIVE);
+
+    if (pairingsError) throw pairingsError;
+
+    const pairingSongIds = [
+        ...new Set((pairings || []).flatMap(row =>
+            [row.song_id, row.source_song_id, row.requester_song_id].filter(Boolean)
+        ))
+    ];
+
+    const lookup = [...new Set([...songIds, ...pairingSongIds])];
+
+    let songRows = [];
+
+    if (lookup.length > 0) {
+        let { data, error } = await supabase
+            .from("songs")
+            .select("id,title,movie,solo_status")
+            .in("id", lookup);
+        if (error && /solo_status/i.test(error.message || "")) {
+            ({ data, error } = await supabase.from("songs").select("id,title,movie").in("id", lookup));
+        }
+        if (error) throw error;
+        songRows = data || [];
+    }
+
+    const songMap = new Map(songRows.map(song => [String(song.id), song]));
+
+    // Locked by id (the song itself is in a pairing) or by title
+    // (I'm paired on this song through someone else's copy)
+    const lockById = new Map();
+    const lockByTitle = new Map();
+
+    (pairings || []).forEach(row => {
+        const status = row.status;
+        const better = current => current === "Approved" ? current : status;
+        [row.song_id, row.source_song_id, row.requester_song_id]
+            .filter(Boolean)
+            .map(String)
+            .forEach(id => lockById.set(id, better(lockById.get(id))));
+        const title = songKey(songMap.get(String(row.song_id))?.title);
+        if (title) lockByTitle.set(title, better(lockByTitle.get(title)));
+    });
+
+    const songs = slots
+        .map(({ id, kind }) => {
+
+            const song = songMap.get(id);
+
+            if (!song) return null;
+
+            const pairingStatus = lockById.get(id) || lockByTitle.get(songKey(song.title)) || null;
+
+            let reason = null;
+
+            if (pairingStatus === "Approved") reason = "Paired";
+            else if (pairingStatus === "Pending") reason = "Waiting for team approval";
+            else if (kind === "solo" && song.solo_status === "Approved") reason = "Solo approved";
+
+            return {
+                song_id: id,
+                kind,
+                title: song.title || "",
+                movie: song.movie || "",
+                locked: Boolean(reason),
+                reason
+            };
+
+        })
+        .filter(Boolean);
+
+    return { singer, eventId, payment, songs };
+
+};
+
+
+// ==========================================================
+// GET /api/v1/song-changes?singer_id=UUID
+// ==========================================================
+
+const getMySongs = async (req, res) => {
+
+    try {
+
+        const { payment, songs } = await loadSongs(cleanText(req.query.singer_id));
+
+        return res.status(200).json({
+            success: true,
+            can_change: Boolean(payment),
+            payment_status: payment?.status || null,
+            songs
+        });
+
+    }
+    catch (error) {
+
+        if (!error.status) console.error("SONG CHANGES - LIST:", error);
+
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.status ? error.message : "Unable to load your songs."
+        });
+
+    }
+
+};
+
+
+// ==========================================================
+// PUT /api/v1/song-changes
+// ==========================================================
+
+const changeMySong = async (req, res) => {
+
+    let newSongId = null;
+
+    try {
+
+        const singerId = cleanText(req.body?.singer_id);
+        const oldSongId = cleanText(req.body?.old_song_id);
+        const title = cleanText(req.body?.title).slice(0, MAX_TEXT);
+        const movie = cleanText(req.body?.movie).slice(0, MAX_TEXT);
+
+        if (!oldSongId) throw httpError(400, "old_song_id is required.");
+        if (!title) throw httpError(400, "Enter the new song's name.");
+        if (!movie) throw httpError(400, "Enter the movie name.");
+
+        const { singer, eventId, payment, songs } = await loadSongs(singerId);
+
+        if (!payment) {
+            throw httpError(409, "You can change songs here after you've made the payment. Until then, change them in My Songs.");
+        }
+
+        const current = songs.find(song => song.song_id === oldSongId);
+
+        if (!current) throw httpError(404, "That song isn't in your list any more - please reload.");
+
+        if (current.locked) {
+            const why = current.reason === "Waiting for team approval"
+                ? "This song is waiting for the team's approval"
+                : current.reason === "Solo approved"
+                    ? "Your solo has already been approved"
+                    : "This song is already paired";
+            throw httpError(409, `${why} - only the Beats Infinity team can change it now. Please contact the organisers.`);
+        }
+
+        const newKey = keyOf({ title, movie });
+
+        if (songs.some(song => song.song_id !== oldSongId && keyOf(song) === newKey)) {
+            throw httpError(409, "This song is already in your list.");
+        }
+
+        if (keyOf(current) === newKey) {
+            throw httpError(409, "That's the same song - enter a different one.");
+        }
+
+        // No-duplicates rule (events where it's on)
+        const conflicts = await findCatalogueConflicts(eventId, singer.id, [{ title, movie }]);
+
+        if (conflicts.length > 0) {
+            const first = conflicts[0];
+            throw httpError(409,
+                `A similar song already exists in the catalogue: "${first.matched_title}"` +
+                `${first.matched_movie ? ` (${first.matched_movie})` : ""}. Please choose a different song.`
+            );
+        }
+
+        // ---- the new song ----
+        const { data: newSong, error: songError } = await supabase
+            .from("songs")
+            .insert({
+                title,
+                movie,
+                album: movie,
+                music_director: null,
+                language: "Tamil",
+                thumbnail: "",
+                provider: "Singer change",
+                karaoke_available: true,
+                difficulty: "Medium",
+                male_singers: [],
+                female_singers: [],
+                theme_tags: [],
+                is_duet: current.kind !== "solo",
+                song_type: current.kind === "solo" ? "Solo" : "Duet",
+                event_id: eventId
+            })
+            .select("id,title,movie")
+            .single();
+
+        if (songError) throw songError;
+
+        newSongId = newSong.id;
+
+        // ---- the payment: same place, same section ----
+        const swap = list => idsOf(list).map(id => (id === oldSongId ? String(newSong.id) : id));
+
+        const update = {};
+
+        if (current.kind === "duet") update.selected_song_ids = swap(payment.selected_song_ids);
+        if (current.kind === "male_duet") update.male_duet_song_ids = swap(payment.male_duet_song_ids);
+        if (current.kind === "solo") update.solo_song_id = newSong.id;
+
+        if (Array.isArray(payment.preferred_song_ids)) {
+            update.preferred_song_ids = swap(payment.preferred_song_ids);
+        }
+
+        // Only if nobody else changed the payment meanwhile
+        const { data: saved, error: updateError } = await supabase
+            .from("payments")
+            .update(update)
+            .eq("id", payment.id)
+            .eq("status", payment.status)
+            .select("id")
+            .maybeSingle();
+
+        if (updateError) throw updateError;
+        if (!saved) throw httpError(409, "Your payment was just updated by the team - please reload and try again.");
+
+        newSongId = null; // in use now - keep it
+
+        // Paid duets also have a song request - move it along
+        if (current.kind === "duet" && payment.status === "Paid") {
+            const { error: requestError } = await supabase
+                .from("song_requests")
+                .update({ song_id: newSong.id })
+                .eq("singer_id", singer.id)
+                .eq("song_id", oldSongId);
+            if (requestError) console.error("SONG CHANGES - SONG REQUEST:", requestError.message);
+        }
+
+        // ---- change log (admins see it under Final Pairing List) ----
+        const { error: logError } = await supabase
+            .from("pairing_change_log")
+            .insert({
+                event_id: eventId,
+                action: "song_changed",
+                kind: current.kind === "solo" ? "solo" : "duet",
+                before_value: {
+                    singer: singer.singer_name,
+                    gender: singer.gender,
+                    section: SECTION_LABEL[current.kind],
+                    song: current.title,
+                    movie: current.movie
+                },
+                after_value: {
+                    singer: singer.singer_name,
+                    gender: singer.gender,
+                    section: SECTION_LABEL[current.kind],
+                    song: newSong.title,
+                    movie: newSong.movie || "",
+                    song_changed: true
+                },
+                song_id: newSong.id,
+                changed_by: null,
+                changed_by_name: `${singer.singer_name} (singer)`
+            });
+
+        if (logError) console.error("SONG CHANGES - LOG:", logError.message);
+
+        return res.status(200).json({
+            success: true,
+            message: `Changed "${current.title}" to "${newSong.title}".`,
+            song: { song_id: newSong.id, kind: current.kind, title: newSong.title, movie: newSong.movie || "", locked: false, reason: null }
+        });
+
+    }
+    catch (error) {
+
+        // The new song never made it onto the payment - remove it
+        if (newSongId) await supabase.from("songs").delete().eq("id", newSongId);
+
+        if (!error.status) console.error("SONG CHANGES - CHANGE:", error);
+
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.status ? error.message : "Unable to change this song. Please try again."
+        });
+
+    }
+
+};
+
+
+module.exports = { getMySongs, changeMySong };

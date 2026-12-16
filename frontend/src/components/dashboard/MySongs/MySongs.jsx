@@ -21,6 +21,7 @@ import { getActiveEvent } from "../../../services/eventService";
 
 import SongPicker from "./SongPicker";
 import AvailableSongs from "./AvailableSongs";
+import ChangeMySongs from "./ChangeMySongs";
 import {
     getAvailableSongs,
     selectPoolSong,
@@ -130,6 +131,11 @@ function MySongs() {
 
     const [removingRequestId, setRemovingRequestId] =
         useState(null);
+
+    // true once the singer has paid - My Songs then shows the
+    // after-payment list (ChangeMySongs) instead of the picker
+    const [afterPayment, setAfterPayment] =
+        useState(false);
 
 
     // ==========================================================
@@ -1971,6 +1977,11 @@ const objectKeys = [
 
         <section className="my-songs-section">
 
+            {/* After payment: change songs that aren't paired yet */}
+            <ChangeMySongs singerId={getSingerId()} onActiveChange={setAfterPayment} />
+
+            {!afterPayment && (<>
+
             {/* ==================================================
                 SELECTED SONGS
             ================================================== */}
@@ -2171,6 +2182,8 @@ const objectKeys = [
 
             )}
 
+
+            </>)}
 
             {/* ==================================================
                 SUBMISSION CONFIRMATION DIALOG
