@@ -310,8 +310,9 @@ const loadRooms = async (actor, { withDms = true } = {}) => {
 
     let visible = events || [];
 
-    // A singer only gets the rooms of events they're registered for
-    if (!actor.isAdmin && visible.length > 0) {
+    // A singer only gets the rooms of events they're registered for;
+    // moderators see every event room, so they can moderate them
+    if (!actor.isAdmin && !actor.isModerator && visible.length > 0) {
 
         const ids = visible.map(event => event.id);
 
