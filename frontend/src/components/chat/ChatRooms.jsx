@@ -157,7 +157,19 @@ function ChatRooms({ mode = "singer", singerId }) {
             navigator.vibrate?.([200, 80, 200]);
         }
 
-        if (result.room) setBlocked(Boolean(result.room.blocked));
+        if (result.room) {
+            setBlocked(Boolean(result.room.blocked));
+            // A host may have closed, reopened or renamed the room
+            const fresh = result.room;
+            setRooms(current => current.map(room =>
+                room.key === fresh.key && (room.name !== fresh.name || room.read_only !== fresh.read_only || room.closed_by !== fresh.closed_by)
+                    ? { ...room, ...fresh, unread: room.unread }
+                    : room
+            ));
+        }
+
+        // "Room cleared" notice: drop everything before it
+        const clearedAt = Math.max(0, ...incoming.filter(message => message.kind === "clear").map(message => message.id));
 
         if (incoming.length > 0) {
             lastIdRef.current = Math.max(lastIdRef.current, incoming[incoming.length - 1].id);
@@ -171,9 +183,12 @@ function ChatRooms({ mode = "singer", singerId }) {
             changed.forEach(message => { if (byId.has(message.id)) byId.set(message.id, message); });
             incoming.forEach(message => byId.set(message.id, message));
             return [...byId.values()]
+                .filter(message => message.id >= clearedAt)
                 .sort((a, b) => a.id - b.id)
                 .slice(-KEEP_MESSAGES);
         });
+
+        if (clearedAt > 0 && !result.pinned) setPinned([]);
 
         if (result.pinned) {
             setPinned(result.pinned);
@@ -471,11 +486,69 @@ function ChatRooms({ mode = "singer", singerId }) {
     const moderate = async (message, change) => {
         if (change.deleted && !window.confirm(`Delete this message from ${message.sender_name}?`)) return;
         try {
-            const result = await client.moderate(message.id, change);
+            const result = client.isAdmin
+                ? await client.moderate(message.id, change)
+                : await client.remove(message.id);
             merge({ messages: [], changed: [result.message], online, muted_until: mutedUntil, server_time: sinceRef.current });
         }
         catch (requestError) {
             setError(requestError.message || "Unable to update the message.");
+        }
+    };
+
+    const toggleModerator = async person => {
+        const making = !person.is_moderator;
+        if (!window.confirm(making
+            ? `Make ${person.name} a chat moderator?\n\nThey'll be able to remove singers' messages in the rooms (not hosts' messages, not private chats).`
+            : `Remove ${person.name} as a chat moderator?`)) return;
+        try {
+            const result = await client.setModerator(person.singer_id, making);
+            setError("");
+            setOnline(current => current.map(item => (item.key === person.key ? { ...item, is_moderator: making } : item)));
+            window.alert(result.message);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to update the moderator.");
+        }
+    };
+
+    const changeRoom = async change => {
+        try {
+            const result = await client.updateRoom(activeKey, change);
+            setError("");
+            setRooms(current => current.map(room => (room.key === result.room.key ? { ...room, ...result.room, unread: 0 } : room)));
+            lastActivityRef.current = Date.now();
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to update the room.");
+        }
+    };
+
+    const toggleClosed = () => {
+        const closing = !activeRoom.read_only;
+        if (!window.confirm(closing
+            ? `Close ${activeRoom.name}?\n\nEveryone can still read it, but nobody can post. You can reopen it later.`
+            : `Reopen ${activeRoom.name} so singers can post again?`)) return;
+        changeRoom({ closed: closing });
+    };
+
+    const renameRoom = () => {
+        const name = window.prompt(`New name for this room (leave empty to use the event name "${activeRoom.event_name}"):`, activeRoom.name);
+        if (name === null) return;
+        changeRoom({ name: name.trim() });
+    };
+
+    const clearActiveRoom = async () => {
+        if (!activeRoom) return;
+        if (!window.confirm(`Clear ALL messages in ${activeRoom.name}?\n\nThis deletes them (and their photos) for everyone and can't be undone.`)) return;
+        try {
+            const result = await client.clear(activeKey);
+            setError("");
+            merge({ messages: [result.notice], changed: [], online, muted_until: mutedUntil, server_time: sinceRef.current });
+            window.alert(result.message);
+        }
+        catch (requestError) {
+            setError(requestError.message || "Unable to clear the room.");
         }
     };
 
@@ -654,7 +727,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 <span className={`chat-room-name${room.kind === "dm" ? ` chat-name ${genderClass(room.other?.gender)}` : ""}`}>
                                     {room.kind === "dm" && room.other?.is_admin ? "⭐ " : ""}{room.name}
                                 </span>
-                                {room.read_only && room.kind === "event" && <small>ended</small>}
+                                {room.read_only && room.kind === "event" && <small>closed</small>}
                                 {room.unread > 0 && room.key !== activeKey && (
                                     <span className="chat-unread">{room.unread > 99 ? "99+" : room.unread}</span>
                                 )}
@@ -675,7 +748,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 ? "News from the Beats Infinity team"
                                 : activeRoom?.kind === "event"
                                     ? activeRoom.read_only
-                                        ? "This event is over - the room is read-only"
+                                        ? `Closed${activeRoom.closed_by ? ` by ${activeRoom.closed_by}` : ""} - read-only`
                                         : "For singers registered for this event"
                                     : activeRoom?.kind === "dm"
                                         ? "Private chat - only the two of you can see it"
@@ -685,6 +758,21 @@ function ChatRooms({ mode = "singer", singerId }) {
                     {activeRoom?.kind === "dm" && !client.isAdmin && activeRoom.other && !activeRoom.other.is_admin && (
                         <button type="button" className="chat-block-btn" onClick={toggleBlock}>
                             {blocked ? "Unblock" : "🚫 Block"}
+                        </button>
+                    )}
+                    {client.isAdmin && activeRoom?.kind === "event" && activeRoom.host_control && (
+                        <>
+                            <button type="button" className="chat-block-btn chat-host-btn" onClick={renameRoom} title="Rename this room">
+                                ✏️ Rename
+                            </button>
+                            <button type="button" className="chat-block-btn chat-host-btn" onClick={toggleClosed}>
+                                {activeRoom.read_only ? "🔓 Reopen room" : "🔒 Close room"}
+                            </button>
+                        </>
+                    )}
+                    {client.isAdmin && activeRoom && activeRoom.kind !== "dm" && (
+                        <button type="button" className="chat-block-btn" onClick={clearActiveRoom} title="Delete every message in this room">
+                            🧹 Clear room
                         </button>
                     )}
                     <button
@@ -732,6 +820,9 @@ function ChatRooms({ mode = "singer", singerId }) {
 
                                 {showDay && <div className="chat-day">{day}</div>}
 
+                                {message.kind === "clear" || message.kind === "notice" ? (
+                                    <div className="chat-day chat-cleared">{message.body}</div>
+                                ) : (
                                 <div className={`chat-message${message.mine ? " mine" : ""}${message.sender_type === "admin" ? " host" : ""}`}>
                                     <div className="chat-message-head">
                                         <span className={`chat-name ${genderClass(message.sender_gender)}`}>
@@ -739,6 +830,11 @@ function ChatRooms({ mode = "singer", singerId }) {
                                         </span>
                                         {message.sender_type === "admin" && <span className="chat-host-tag">Host</span>}
                                         <time dateTime={message.created_at}>{timeOf(message.created_at)}</time>
+                                        {!client.isAdmin && me?.is_moderator && !message.deleted && activeRoom?.kind !== "dm" && message.sender_type === "singer" && message.kind !== "clear" && (
+                                            <span className="chat-tools">
+                                                <button type="button" title="Remove this message (moderator)" onClick={() => moderate(message, { deleted: true })}>🗑</button>
+                                            </span>
+                                        )}
                                         {client.isAdmin && !message.deleted && activeRoom?.kind !== "dm" && (
                                             <span className="chat-tools">
                                                 <button type="button" title={message.pinned ? "Unpin" : "Pin to the top"} onClick={() => moderate(message, { pinned: !message.pinned })}>📌</button>
@@ -769,7 +865,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                                         )}
                                     </div>
                                     {message.deleted ? (
-                                        <p className="chat-body removed">🚫 Message removed by a host</p>
+                                        <p className="chat-body removed">🚫 Message removed</p>
                                     ) : message.kind === "buzz" ? (
                                         <p className="chat-body chat-buzz">🔔 BUZZ!!!</p>
                                     ) : message.kind === "image" && message.image_url ? (
@@ -785,6 +881,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                                         <p className="chat-body">{message.body}</p>
                                     )}
                                 </div>
+                                )}
 
                             </div>
                         );
@@ -799,7 +896,7 @@ function ChatRooms({ mode = "singer", singerId }) {
                     <div className="chat-readonly">
                         {activeRoom.kind === "announcements"
                             ? "📢 Only the Beats Infinity team posts here."
-                            : "🔒 This event is over - the room is read-only."}
+                            : `🔒 ${activeRoom.closed_by ? `${activeRoom.closed_by} closed this room` : "This room is closed"} - you can still read it.`}
                     </div>
                 ) : muted ? (
                     <div className="chat-readonly">
@@ -902,6 +999,18 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 {person.is_admin ? "⭐ " : ""}{person.name}
                             </span>
                             {person.is_admin && <span className="chat-host-tag">Host</span>}
+                            {person.is_moderator && <span className="chat-host-tag chat-mod-tag" title="Chat moderator">🛡 Mod</span>}
+                            {client.isAdmin && person.singer_id && (
+                                <button
+                                    type="button"
+                                    className="chat-dm-btn"
+                                    title={person.is_moderator ? `Remove ${person.name} as a moderator` : `Make ${person.name} a moderator`}
+                                    aria-label={person.is_moderator ? `Remove ${person.name} as a moderator` : `Make ${person.name} a moderator`}
+                                    onClick={() => toggleModerator(person)}
+                                >
+                                    🛡
+                                </button>
+                            )}
                             {person.key !== me?.key && activeRoom?.kind !== "dm" && (
                                 <button
                                     type="button"

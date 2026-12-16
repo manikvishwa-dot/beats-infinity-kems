@@ -55,10 +55,16 @@ export const chatClient = (mode, singerId) => {
         vote: (messageId, option) => send("POST", `/messages/${encodeURIComponent(messageId)}/vote`, { option }),
         // singers only
         block: (memberKey, blocked) => send("POST", "/blocks", { member_key: memberKey, blocked }),
+        // chat moderators (singers)
+        remove: messageId => send("POST", `/messages/${encodeURIComponent(messageId)}/remove`, {}),
         // admin only
         moderate: (id, change) => send("PUT", `/messages/${encodeURIComponent(id)}`, change),
         mute: (key, singerIdToMute, minutes) =>
-            send("POST", `/rooms/${room(key)}/mute`, { singer_id: singerIdToMute, minutes })
+            send("POST", `/rooms/${room(key)}/mute`, { singer_id: singerIdToMute, minutes }),
+        clear: key => send("POST", `/rooms/${room(key)}/clear`, { confirm: key }),
+        // { closed?: boolean, name?: string }
+        updateRoom: (key, change) => send("PUT", `/rooms/${room(key)}`, change),
+        setModerator: (singerIdToSet, moderator) => send("POST", "/moderators", { singer_id: singerIdToSet, moderator })
     };
 
 };

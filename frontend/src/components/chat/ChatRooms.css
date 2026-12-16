@@ -749,3 +749,25 @@
 .chat-poll-form small {
     opacity: 0.7;
 }
+
+/* "room cleared" notice */
+.chat-day.chat-cleared {
+    font-style: italic;
+    opacity: 0.8;
+}
+
+/* host room controls */
+.chat-block-btn.chat-host-btn {
+    border-color: rgba(255, 210, 122, 0.35);
+    color: var(--chat-gold);
+}
+
+.chat-main-header {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chat-host-tag.chat-mod-tag {
+    background: rgba(120, 190, 255, 0.16);
+    color: #9fd0ff;
+}

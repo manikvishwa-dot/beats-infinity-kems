@@ -139,14 +139,45 @@ const singerActor = async singerId => {
     if (error) throw error;
     if (!data) throw httpError(401, "Please log in again.");
 
+    const moderators = await loadModerators();
+
     return {
         type: "singer",
         id: data.id,
         name: data.singer_name || "Singer",
         gender: String(data.gender || "").toLowerCase() || null,
         key: `singer:${data.id}`,
-        isAdmin: false
+        isAdmin: false,
+        isModerator: moderators.has(data.id)
     };
+
+};
+
+
+// ----------------------------------------------------------
+// MODERATORS - singers who can remove singers' messages.
+// Kept in memory for a minute, so the chat's regular checks
+// don't each ask the database.
+// ----------------------------------------------------------
+
+const MODERATOR_CACHE_MS = 60 * 1000;
+let moderatorCache = { at: 0, ids: new Set() };
+
+const loadModerators = async () => {
+
+    if (Date.now() - moderatorCache.at < MODERATOR_CACHE_MS) return moderatorCache.ids;
+
+    const { data, error } = await supabase
+        .from("chat_moderators")
+        .select("singer_id");
+
+    // Table not there yet -> no moderators
+    if (error && !/chat_moderators/.test(String(error.message || "")) && error.code !== "42P01" && error.code !== "PGRST205") {
+        console.error("CHAT MODERATORS:", error.message);
+    }
+
+    moderatorCache = { at: Date.now(), ids: new Set((data || []).map(row => row.singer_id)) };
+    return moderatorCache.ids;
 
 };
 
@@ -251,17 +282,29 @@ const dmRoomObject = (thread, actor) => {
 // ROOMS this person can see
 // ----------------------------------------------------------
 
+const ROOM_COLUMNS = "chat_closed_at,chat_closed_by,chat_room_name";
+
 const loadRooms = async (actor, { withDms = true } = {}) => {
 
     const activeId = await getActiveEventId();
 
-    // The active event + events from the last 30 days (read-only)
-    const { data: events, error } = await supabase
+    // The active event + events from the last 30 days
+    const readEvents = columns => supabase
         .from("events")
-        .select("id,name,event_date,is_active")
+        .select(columns)
         .or(`is_active.eq.true,event_date.gte.${daysAgo(EVENT_ROOM_DAYS)}`)
         .order("event_date", { ascending: false, nullsFirst: false })
         .limit(10);
+
+    // Without the close/rename columns (migration not run yet) a room
+    // closes by itself once the event date has passed, as before
+    let { data: events, error } = await readEvents(`id,name,event_date,is_active,${ROOM_COLUMNS}`);
+    let hostControl = true;
+
+    if (error && /chat_closed|chat_room_name/.test(String(error.message || ""))) {
+        hostControl = false;
+        ({ data: events, error } = await readEvents("id,name,event_date,is_active"));
+    }
 
     if (error) throw error;
 
@@ -298,13 +341,19 @@ const loadRooms = async (actor, { withDms = true } = {}) => {
     }
 
     const eventRooms = visible.map(event => {
-        const over = event.id !== activeId && Boolean(event.event_date) && event.event_date < today();
+        const closed = hostControl
+            ? Boolean(event.chat_closed_at)
+            : event.id !== activeId && Boolean(event.event_date) && event.event_date < today();
         return {
             key: `event-${event.id}`,
-            name: event.name || "Event",
+            name: (hostControl && event.chat_room_name) || event.name || "Event",
+            event_name: event.name || "Event",
             kind: "event",
-            read_only: over,
-            can_post: !over
+            read_only: closed,
+            can_post: !closed,
+            closed,
+            closed_by: hostControl ? event.chat_closed_by || null : null,
+            host_control: hostControl
         };
     });
 
@@ -573,6 +622,8 @@ const unreadFor = async (actor, rooms) => {
             .select("id", { count: "exact", head: true })
             .eq("room", room.key)
             .eq("deleted", false)
+            .neq("kind", "clear")
+            .neq("kind", "notice")
             .gt("id", from)
             .or(`singer_id.is.null,singer_id.neq.${actor.id}`);
 
@@ -623,7 +674,7 @@ const listRooms = async (req, res) => {
             success: true,
             ready: true,
             photos: photosReady() && part2Ready !== false,
-            me: { name: actor.name, is_admin: actor.isAdmin, key: actor.key },
+            me: { name: actor.name, is_admin: actor.isAdmin, is_moderator: Boolean(actor.isModerator), key: actor.key },
             rooms: rooms.map(publicRoom)
         });
 
@@ -759,6 +810,8 @@ const getMessages = async (req, res) => {
 
         if (online.error) throw online.error;
 
+        const moderators = await loadModerators();
+
         // Read up to the newest message I've been shown
         const newest = rows.length ? rows[rows.length - 1].id : 0;
 
@@ -796,6 +849,7 @@ const getMessages = async (req, res) => {
                 name: row.name,
                 gender: row.gender,
                 is_admin: row.is_admin,
+                is_moderator: row.member_key.startsWith("singer:") && moderators.has(row.member_key.slice(7)),
                 // singer id, so an admin can mute from the list
                 singer_id: row.member_key.startsWith("singer:") && actor.isAdmin
                     ? row.member_key.slice(7)
@@ -880,7 +934,7 @@ const postMessage = async (req, res) => {
         if (!room.can_post) {
             throw httpError(403, room.kind === "announcements"
                 ? "Only the Beats Infinity team posts in Announcements."
-                : "This event is over - its room is read-only now.");
+                : "A host has closed this room - it's read-only now.");
         }
 
         if (kind !== "text" && part2Ready === false) throw httpError(503, MIGRATION_MESSAGE);
@@ -1328,6 +1382,252 @@ const muteSinger = async (req, res) => {
 };
 
 
+// ==========================================================
+// ADMIN - POST /admin/chat/rooms/:room/clear   { confirm: <room key> }
+//
+// Deletes every message in a room (and their photos, poll votes and
+// read markers), then leaves one "room cleared" notice. Open chats
+// see that notice and drop the old messages. Not for private chats.
+// ==========================================================
+
+const clearRoom = async (req, res) => {
+
+    try {
+
+        const actor = adminActor(req.admin);
+        const room = await roomFor(actor, req.params.room);
+
+        if (room.kind === "dm") throw httpError(400, "Private chats can't be cleared by hosts.");
+        if (req.body?.confirm !== room.key) throw httpError(400, "Please confirm which room to clear.");
+
+        const { data: photos, error: photoError } = await supabase
+            .from("chat_messages")
+            .select("image_public_id")
+            .eq("room", room.key)
+            .not("image_public_id", "is", null)
+            .limit(5000);
+
+        if (photoError && !isMissingTable(photoError)) throw photoError;
+
+        const { count, error } = await supabase
+            .from("chat_messages")
+            .delete({ count: "exact" })
+            .eq("room", room.key);
+
+        if (error) throw error;
+
+        await supabase.from("chat_reads").delete().eq("room", room.key);
+
+        // Photos go in the background - the room is already clear
+        deletePhotos((photos || []).map(row => row.image_public_id));
+
+        const { data: notice, error: noticeError } = await supabase
+            .from("chat_messages")
+            .insert({
+                room: room.key,
+                kind: "clear",
+                sender_type: "admin",
+                admin_id: actor.id,
+                sender_name: actor.name,
+                body: `🧹 ${actor.name} cleared this room`
+            })
+            .select(PART2_COLUMNS)
+            .single();
+
+        if (noticeError) throw noticeError;
+
+        return res.status(200).json({
+            success: true,
+            cleared: count || 0,
+            message: `Cleared ${count || 0} ${count === 1 ? "message" : "messages"} from ${room.name}.`,
+            notice: shape(notice, actor, new Map())
+        });
+
+    }
+
+    catch (error) {
+        return sendError(res, error, "CHAT CLEAR:", "Unable to clear the room.");
+    }
+
+};
+
+
+// ==========================================================
+// ADMIN - PUT /admin/chat/rooms/:room   { closed?: bool, name?: string }
+//
+// Event rooms only: close (read-only) / reopen, or rename the room
+// ("" = back to the event's name). Leaves a notice line in the room.
+// ==========================================================
+
+const MAX_ROOM_NAME = 40;
+
+const updateRoom = async (req, res) => {
+
+    try {
+
+        const actor = adminActor(req.admin);
+        const room = await roomFor(actor, req.params.room);
+
+        if (room.kind !== "event") throw httpError(400, "Only event rooms can be closed or renamed.");
+        if (!room.host_control) throw httpError(503, "Closing and renaming rooms need a one-time database update - run backend/migrations/2026-12-16_chat_room_close.sql in the Supabase SQL editor.");
+
+        const eventId = room.key.slice("event-".length);
+        const update = {};
+        const notices = [];
+
+        if (typeof req.body?.closed === "boolean" && req.body.closed !== room.closed) {
+            update.chat_closed_at = req.body.closed ? new Date().toISOString() : null;
+            update.chat_closed_by = req.body.closed ? actor.name : null;
+            notices.push(req.body.closed
+                ? `🔒 ${actor.name} closed this room - thanks for chatting!`
+                : `🔓 ${actor.name} reopened this room`);
+        }
+
+        if (typeof req.body?.name === "string") {
+            const name = cleanLine(req.body.name, MAX_ROOM_NAME);
+            const current = room.name === room.event_name ? "" : room.name;
+            if (name !== current && !(name === room.event_name && !current)) {
+                update.chat_room_name = name && name !== room.event_name ? name : null;
+                notices.push(`✏️ ${actor.name} renamed this room to "${name || room.event_name}"`);
+            }
+        }
+
+        if (Object.keys(update).length === 0) throw httpError(400, "Nothing to change.");
+
+        const { error } = await supabase
+            .from("events")
+            .update(update)
+            .eq("id", eventId);
+
+        if (error) throw error;
+
+        // A rename goes before a close, so the closing line is the last one
+        for (const body of notices.reverse()) {
+            const { error: noticeError } = await supabase
+                .from("chat_messages")
+                .insert({ room: room.key, kind: "notice", sender_type: "admin", admin_id: actor.id, sender_name: actor.name, body });
+            if (noticeError) console.error("CHAT ROOM NOTICE:", noticeError.message);
+        }
+
+        const fresh = await roomFor(actor, room.key);
+
+        return res.status(200).json({ success: true, room: publicRoom(fresh), message: notices.join(" · ") });
+
+    }
+
+    catch (error) {
+        return sendError(res, error, "CHAT ROOM UPDATE:", "Unable to update the room.");
+    }
+
+};
+
+
+// ==========================================================
+// MODERATOR - POST /chat/messages/:id/remove   (singer_id)
+// A moderator removes a singer's message in a room. Hosts'
+// messages and private chats are out of bounds.
+// ==========================================================
+
+const removeAsModerator = async (req, res) => {
+
+    try {
+
+        const actor = await actorOf(req);
+        const id = parseInt(req.params.id, 10);
+
+        if (!actor.isModerator) throw httpError(403, "Only chat moderators can remove messages.");
+        if (!id) throw httpError(400, "Invalid message id.");
+
+        const { data: current, error: currentError } = await selectMessages(columns => supabase
+            .from("chat_messages")
+            .select(columns)
+            .eq("id", id)
+            .maybeSingle());
+
+        if (currentError) throw currentError;
+        if (!current || current.deleted) throw httpError(404, "That message wasn't found.");
+        if (String(current.room).startsWith("dm-")) throw httpError(403, "Private chats are private.");
+        if (current.sender_type === "admin") throw httpError(403, "Only a host can remove a host's message.");
+
+        // Must be able to see the room
+        await roomFor(actor, current.room);
+
+        const { data, error } = await selectMessages(columns => supabase
+            .from("chat_messages")
+            .update({ deleted: true, pinned: false, deleted_by: `${actor.name} (moderator)`, changed_at: new Date().toISOString() })
+            .eq("id", id)
+            .select(columns)
+            .maybeSingle());
+
+        if (error) throw error;
+
+        if (current.image_public_id) deletePhotos([current.image_public_id]);
+
+        return res.status(200).json({ success: true, message: shape(data, actor, new Map()) });
+
+    }
+
+    catch (error) {
+        return sendError(res, error, "CHAT MODERATOR REMOVE:", "Unable to remove the message.");
+    }
+
+};
+
+
+// ==========================================================
+// ADMIN - POST /admin/chat/moderators   { singer_id, moderator }
+// ==========================================================
+
+const setModerator = async (req, res) => {
+
+    try {
+
+        const actor = adminActor(req.admin);
+        const singerId = String(req.body?.singer_id || "");
+
+        if (!UUID_RE.test(singerId)) throw httpError(400, "Choose a singer.");
+
+        const { data: singer, error: singerError } = await supabase
+            .from("singers")
+            .select("id,singer_name")
+            .eq("id", singerId)
+            .maybeSingle();
+
+        if (singerError) throw singerError;
+        if (!singer) throw httpError(404, "That singer wasn't found.");
+
+        const on = req.body?.moderator === true;
+
+        const { error } = on
+            ? await supabase.from("chat_moderators").upsert({ singer_id: singerId, added_by: actor.name }, { onConflict: "singer_id" })
+            : await supabase.from("chat_moderators").delete().eq("singer_id", singerId);
+
+        if (error) {
+            if (/chat_moderators/.test(String(error.message || "")) || error.code === "42P01" || error.code === "PGRST205") {
+                throw httpError(503, "Moderators need a one-time database update - run backend/migrations/2026-12-16_chat_room_close.sql in the Supabase SQL editor.");
+            }
+            throw error;
+        }
+
+        moderatorCache.at = 0;
+
+        return res.status(200).json({
+            success: true,
+            moderator: on,
+            message: on
+                ? `${singer.singer_name} is now a chat moderator - they can remove singers' messages.`
+                : `${singer.singer_name} is no longer a chat moderator.`
+        });
+
+    }
+
+    catch (error) {
+        return sendError(res, error, "CHAT SET MODERATOR:", "Unable to update the moderator.");
+    }
+
+};
+
+
 module.exports = {
     listRooms,
     unreadTotal,
@@ -1338,7 +1638,11 @@ module.exports = {
     setBlock,
     vote,
     moderateMessage,
-    muteSinger
+    muteSinger,
+    clearRoom,
+    updateRoom,
+    removeAsModerator,
+    setModerator
 };
 
 // For tests only
