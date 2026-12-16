@@ -480,6 +480,33 @@ const cleanupSoon = () => {
 
 const presenceWrites = new Map();
 
+// room -> Map(member key -> { name, until })
+const TYPING_MS = 7000;
+const typingNow = new Map();
+
+const setTyping = (room, actor, on) => {
+    if (!typingNow.has(room)) {
+        if (!on) return;
+        typingNow.set(room, new Map());
+    }
+    const people = typingNow.get(room);
+    if (on) people.set(actor.key, { name: actor.name, until: Date.now() + TYPING_MS });
+    else people.delete(actor.key);
+    if (people.size === 0) typingNow.delete(room);
+};
+
+const typingIn = (room, actor) => {
+    const people = typingNow.get(room);
+    if (!people) return [];
+    const names = [];
+    for (const [key, item] of people) {
+        if (item.until < Date.now()) people.delete(key);
+        else if (key !== actor.key) names.push(item.name);
+    }
+    if (people.size === 0) typingNow.delete(room);
+    return names.slice(0, 3);
+};
+
 const trimMap = (map, maxAgeMs) => {
     if (map.size <= 5000) return;
     for (const [entry, time] of map) {
@@ -889,6 +916,10 @@ const getMessages = async (req, res) => {
 
         await notePresence(actor, room.key);
 
+        // "is typing…" - kept in memory only, never in the database
+        if (req.query.typing === "1") setTyping(room.key, actor, true);
+        else if (req.query.typing === "0") setTyping(room.key, actor, false);
+
         const [online, mute] = await Promise.all([
             supabase
                 .from("chat_presence")
@@ -956,6 +987,11 @@ const getMessages = async (req, res) => {
                     : undefined
             })),
             muted_until: mute?.data?.until || null,
+            typing: typingIn(room.key, actor),
+            // Private chats: the other person has read up to this message
+            other_read_id: room.kind === "dm"
+                ? Number(room.thread.member_a === actor.key ? room.thread.last_read_b : room.thread.last_read_a) || 0
+                : null,
             server_time: serverTime
         });
 
@@ -1109,6 +1145,7 @@ const postMessage = async (req, res) => {
         }
 
         lastSent.set(actor.key, Date.now());
+        setTyping(room.key, actor, false);
         trimMap(lastSent, 60 * 1000);
 
         if (kind === "image") {

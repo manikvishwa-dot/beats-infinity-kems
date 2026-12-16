@@ -1266,3 +1266,253 @@
     background: #FFE9E9;
     color: #B42318;
 }
+
+/* ==========================================================
+   FUN - pop-ins, big emojis, emoji stories, typing, seen,
+   double-tap heart, screen effects
+   ========================================================== */
+
+/* new messages pop in */
+.chat-row {
+    animation: chat-row-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+    transform-origin: left bottom;
+}
+
+.chat-row.mine {
+    transform-origin: right bottom;
+}
+
+@keyframes chat-row-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.92); }
+    to { opacity: 1; transform: none; }
+}
+
+.chat-reaction {
+    animation: chat-pop 0.25s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.chat-message {
+    touch-action: manipulation;
+    user-select: text;
+}
+
+/* emoji-only messages: big, no bubble */
+.chat-message.jumbo {
+    padding: 0 2px;
+    background: none;
+    box-shadow: none;
+}
+
+.chat-message.jumbo.mine {
+    color: var(--c-text);
+}
+
+.chat-message.jumbo .chat-message-head .chat-name {
+    padding: 0 4px;
+}
+
+.chat-big-emoji {
+    line-height: 1.15;
+    animation: chat-jumbo-in 0.6s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+.chat-big-emoji.size-1 { font-size: 3.2rem; }
+.chat-big-emoji.size-2 { font-size: 2.7rem; }
+.chat-big-emoji.size-3 { font-size: 2.3rem; }
+.chat-big-emoji.size-4,
+.chat-big-emoji.size-5,
+.chat-big-emoji.size-6 { font-size: 1.9rem; }
+
+@keyframes chat-jumbo-in {
+    0% { transform: scale(0.3) rotate(-12deg); opacity: 0; }
+    60% { transform: scale(1.15) rotate(4deg); opacity: 1; }
+    100% { transform: none; }
+}
+
+.chat-message.jumbo .chat-message-foot time {
+    color: var(--c-muted);
+}
+
+.chat-message.jumbo.mine .chat-reaction,
+.chat-message.jumbo.mine .chat-react-add {
+    border-color: rgba(108, 92, 231, 0.18);
+    background: #fff;
+    color: var(--c-text);
+}
+
+/* emoji story: "😊+😄+😂" plays like a flipbook */
+.chat-story {
+    display: inline-grid;
+    justify-items: center;
+    gap: 4px;
+    min-width: 76px;
+    padding: 4px 6px 2px;
+}
+
+.chat-story-frame {
+    display: block;
+    font-size: 3rem;
+    line-height: 1.1;
+    animation: chat-story-flip 0.52s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes chat-story-flip {
+    from { transform: scale(0.5) rotate(-15deg); opacity: 0.2; }
+    to { transform: none; opacity: 1; }
+}
+
+.chat-story-dots {
+    display: flex;
+    gap: 3px;
+}
+
+.chat-story-dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.25;
+    transition: opacity 0.2s ease;
+}
+
+.chat-story-dots i.on {
+    opacity: 0.9;
+}
+
+/* double-tap heart */
+.chat-heart-pop {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 3;
+    font-size: 2.6rem;
+    pointer-events: none;
+    animation: chat-heart 0.8s ease-out forwards;
+}
+
+@keyframes chat-heart {
+    0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0; }
+    30% { transform: translate(-50%, -50%) scale(1.3); opacity: 1; }
+    60% { transform: translate(-50%, -60%) scale(1); opacity: 1; }
+    100% { transform: translate(-50%, -110%) scale(0.9); opacity: 0; }
+}
+
+/* "Geetha is typing…" */
+.chat-typing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 18px;
+    padding: 4px 0 0;
+    color: var(--c-muted);
+    font-size: 0.8rem;
+    font-style: italic;
+    animation: chat-row-in 0.25s ease-out both;
+}
+
+.chat-typing-dots {
+    display: inline-flex;
+    gap: 3px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    background: var(--c-bubble);
+}
+
+.chat-typing-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-accent);
+    animation: chat-typing-bounce 1.1s ease-in-out infinite;
+}
+
+.chat-typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+.chat-typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes chat-typing-bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-5px); opacity: 1; }
+}
+
+/* private chats: Seen / Sent, and the eye while they have it open */
+.chat-seen {
+    margin: 4px 4px 0 0;
+    color: var(--c-muted);
+    font-size: 0.72rem;
+    text-align: right;
+}
+
+.chat-eye {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: 1.1rem;
+    vertical-align: middle;
+    animation: chat-eye-blink 3.2s ease-in-out infinite;
+}
+
+@keyframes chat-eye-blink {
+    0%, 44%, 52%, 100% { transform: scaleY(1); }
+    48% { transform: scaleY(0.1); }
+}
+
+/* screen effects: confetti, hearts, flames */
+.chat-fx {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.chat-fx > div {
+    position: absolute;
+    inset: 0;
+}
+
+.chat-fx-piece {
+    position: absolute;
+    display: block;
+    line-height: 1;
+    font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1);
+    animation-fill-mode: both;
+}
+
+.chat-fx-confetti .chat-fx-piece {
+    top: -16px;
+    border-radius: 2px;
+    animation-name: chat-fx-fall;
+}
+
+.chat-fx-hearts .chat-fx-piece,
+.chat-fx-fire .chat-fx-piece {
+    bottom: -40px;
+    animation-name: chat-fx-rise;
+}
+
+@keyframes chat-fx-fall {
+    0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+    100% { transform: translate(var(--drift), 105vh) rotate(var(--spin)); opacity: 0.9; }
+}
+
+@keyframes chat-fx-rise {
+    0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+    15% { opacity: 1; }
+    100% { transform: translate(var(--drift), -520px) scale(1.15); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-row,
+    .chat-reaction,
+    .chat-big-emoji,
+    .chat-story-frame,
+    .chat-typing,
+    .chat-typing-dots i,
+    .chat-eye {
+        animation: none;
+    }
+
+    .chat-fx {
+        display: none;
+    }
+}

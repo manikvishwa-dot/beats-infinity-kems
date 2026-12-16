@@ -42,10 +42,12 @@ export const chatClient = (mode, singerId) => {
     return {
         isAdmin,
         rooms: () => get("/rooms"),
-        messages: (key, afterId = 0, changesSince = "") =>
+        // typing: "1" = typing now, "0" = stopped, "" = no change
+        messages: (key, afterId = 0, changesSince = "", typing = "") =>
             get(`/rooms/${room(key)}/messages`, [
                 `after_id=${afterId}`,
-                changesSince ? `changes_since=${encodeURIComponent(changesSince)}` : ""
+                changesSince ? `changes_since=${encodeURIComponent(changesSince)}` : "",
+                typing ? `typing=${typing}` : ""
             ].filter(Boolean).join("&")),
         post: (key, body) => send("POST", `/rooms/${room(key)}/messages`, { body }),
         // { kind: "image" | "buzz" | "poll", ... }

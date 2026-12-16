@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { chatClient, uploadChatPhoto } from "../../services/chatService";
+import { EffectLayer, EmojiStory, effectFor, emojiOnlyCount, emojiStoryOf, makeEffect } from "./chatFun";
 
 import "./ChatRooms.css";
 
@@ -130,6 +131,15 @@ function ChatRooms({ mode = "singer", singerId }) {
     const [online, setOnline] = useState([]);
     const [mutedUntil, setMutedUntil] = useState(null);
     const [draft, setDraft] = useState("");
+
+    // Fun: who's typing, "Seen", screen effects, double-tap heart
+    const [typingNames, setTypingNames] = useState([]);
+    const [otherReadId, setOtherReadId] = useState(0);
+    const [effects, setEffects] = useState([]);
+    const [heartPop, setHeartPop] = useState(null);
+    const draftRef = useRef("");
+    const lastTypedRef = useRef(0);
+    const sentTypingRef = useRef(false);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
     const [notReady, setNotReady] = useState(false);
@@ -254,10 +264,26 @@ function ChatRooms({ mode = "singer", singerId }) {
     // MESSAGES - first load, then "anything new?" checks
     // ------------------------------------------------------
 
+    const playEffect = useCallback(kind => {
+        if (!kind || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+        const effect = makeEffect(kind);
+        setEffects(current => [...current.slice(-2), effect]);
+        setTimeout(() => setEffects(current => current.filter(item => item.id !== effect.id)), 3600);
+    }, []);
+
     const merge = useCallback(result => {
 
         const incoming = result.messages || [];
         const changed = result.changed || [];
+
+        // Confetti / hearts / flames from someone else's new message
+        if (lastIdRef.current > 0) {
+            const fun = incoming.find(message => !message.mine && message.kind === "text" && !message.deleted && effectFor(message.body));
+            if (fun) playEffect(effectFor(fun.body));
+        }
+
+        if (Array.isArray(result.typing)) setTypingNames(result.typing);
+        if (typeof result.other_read_id === "number") setOtherReadId(result.other_read_id);
 
         // BUZZ! from the other person (not when the chat first opens)
         if (lastIdRef.current > 0 && incoming.some(message => message.kind === "buzz" && !message.mine)) {
@@ -316,7 +342,7 @@ function ChatRooms({ mode = "singer", singerId }) {
         setOnline(result.online || []);
         setMutedUntil(result.muted_until || null);
 
-    }, []);
+    }, [playEffect]);
 
     useEffect(() => {
 
@@ -340,7 +366,11 @@ function ChatRooms({ mode = "singer", singerId }) {
             if (document.hidden) return; // resumes on visibilitychange
 
             try {
-                const result = await client.messages(activeKey, lastIdRef.current, sinceRef.current);
+                // "is typing" while keys were pressed in the last 5 s
+                const typingNow = Boolean(draftRef.current.trim()) && Date.now() - lastTypedRef.current < 5000;
+                const typingFlag = typingNow ? "1" : sentTypingRef.current ? "0" : "";
+                sentTypingRef.current = typingNow;
+                const result = await client.messages(activeKey, lastIdRef.current, sinceRef.current, typingFlag);
                 if (!alive) return;
                 merge(result);
                 setError("");
@@ -371,6 +401,8 @@ function ChatRooms({ mode = "singer", singerId }) {
             setMessages([]);
             setPinned([]);
             setOnline([]);
+            setTypingNames([]);
+            setOtherReadId(0);
             setLoadingRoom(true);
             check();
         });
@@ -420,6 +452,9 @@ function ChatRooms({ mode = "singer", singerId }) {
         try {
             const result = await client.post(activeKey, body);
             setDraft("");
+            draftRef.current = "";
+            sentTypingRef.current = false;
+            playEffect(effectFor(body));
             setShowEmoji(false);
             lastActivityRef.current = Date.now();
             stickRef.current = true;
@@ -450,6 +485,20 @@ function ChatRooms({ mode = "singer", singerId }) {
     // ------------------------------------------------------
     // REACTIONS
     // ------------------------------------------------------
+
+    // Emoji-only text: shown big, without a bubble
+    const isJumbo = message =>
+        message.kind === "text" && !message.deleted && !emojiStoryOf(message.body) && emojiOnlyCount(message.body) > 0;
+
+    // Double-tap / double-click: ❤️ (unless it's already your reaction)
+    const loveIt = message => {
+        if (!canReact(message)) return;
+        window.getSelection?.()?.removeAllRanges();
+        setHeartPop(message.id);
+        setTimeout(() => setHeartPop(current => (current === message.id ? null : current)), 800);
+        const already = (message.reactions || []).some(item => item.emoji === "❤️" && item.mine);
+        if (!already) sendReaction(message, "❤️");
+    };
 
     const canReact = message =>
         !message.deleted &&
@@ -906,7 +955,12 @@ function ChatRooms({ mode = "singer", singerId }) {
 
                 <header className="chat-main-header">
                     <div>
-                        <h2>{activeRoom?.name || "Chat"}</h2>
+                        <h2>
+                            {activeRoom?.name || "Chat"}
+                            {activeRoom?.kind === "dm" && online.some(person => person.key === activeRoom.other?.key) && (
+                                <span className="chat-eye chat-emoji" title={`${activeRoom.name} has this chat open`} aria-label={`${activeRoom.name} has this chat open`}>👀</span>
+                            )}
+                        </h2>
                         <small>
                             <span className="chat-online-count">{online.length} online</span>{" · "}
                             {activeRoom?.kind === "announcements"
@@ -993,7 +1047,11 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 {grouped
                                     ? <span className="chat-avatar-space" aria-hidden="true" />
                                     : <Avatar name={message.sender_name} host={message.sender_type === "admin"} />}
-                                <div className={`chat-message${message.mine ? " mine" : ""}${message.sender_type === "admin" ? " host" : ""}${message.kind === "image" ? " photo" : ""}`}>
+                                <div
+                                    className={`chat-message${message.mine ? " mine" : ""}${message.sender_type === "admin" ? " host" : ""}${message.kind === "image" ? " photo" : ""}${isJumbo(message) ? " jumbo" : ""}`}
+                                    onDoubleClick={() => loveIt(message)}
+                                >
+                                    {heartPop === message.id && <span className="chat-heart-pop chat-emoji" aria-hidden="true">❤️</span>}
                                     <div className="chat-message-head">
                                         <span className={`chat-name ${genderClass(message.sender_gender)}`}>
                                             {message.sender_type === "admin" ? "⭐ " : ""}{message.sender_name}
@@ -1046,6 +1104,10 @@ function ChatRooms({ mode = "singer", singerId }) {
                                         </>
                                     ) : message.kind === "poll" && message.poll ? (
                                         renderPoll(message)
+                                    ) : emojiStoryOf(message.body) ? (
+                                        <EmojiStory frames={emojiStoryOf(message.body)} />
+                                    ) : isJumbo(message) ? (
+                                        <p className={`chat-body chat-big-emoji size-${emojiOnlyCount(message.body)} chat-emoji`}>{message.body}</p>
                                     ) : (
                                         <p className="chat-body">{message.body}</p>
                                     )}
@@ -1097,7 +1159,26 @@ function ChatRooms({ mode = "singer", singerId }) {
 
                     })}
 
+                    {activeRoom?.kind === "dm" && messages.length > 0 && messages[messages.length - 1].mine && (
+                        <div className="chat-seen">
+                            {otherReadId >= messages[messages.length - 1].id ? "Seen ✓✓" : "Sent ✓"}
+                        </div>
+                    )}
+
                 </div>
+
+                {typingNames.length > 0 && (
+                    <div className="chat-typing" aria-live="polite">
+                        <span className="chat-typing-dots" aria-hidden="true"><i /><i /><i /></span>
+                        {typingNames.length === 1
+                            ? `${typingNames[0]} is typing…`
+                            : typingNames.length === 2
+                                ? `${typingNames[0]} and ${typingNames[1]} are typing…`
+                                : "Several people are typing…"}
+                    </div>
+                )}
+
+                <EffectLayer effects={effects} />
 
                 {error && <div className="chat-error" role="alert">{error}</div>}
 
@@ -1207,7 +1288,12 @@ function ChatRooms({ mode = "singer", singerId }) {
                             rows={1}
                             maxLength={MAX_MESSAGE}
                             value={draft}
-                            onChange={event => setDraft(event.target.value)}
+                            onChange={event => {
+                                setDraft(event.target.value);
+                                draftRef.current = event.target.value;
+                                lastTypedRef.current = Date.now();
+                                lastActivityRef.current = Date.now();
+                            }}
                             onKeyDown={onKeyDown}
                             placeholder={me ? `Message as ${me.name}…` : "Type a message…"}
                             aria-label="Message"
