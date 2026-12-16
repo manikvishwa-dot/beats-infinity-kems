@@ -15,6 +15,8 @@ import DobPrompt
     from "../components/dashboard/DobPrompt/DobPrompt";
 import BirthdayGreeting
     from "../components/dashboard/BirthdayGreeting/BirthdayGreeting";
+import SingerFeedback
+    from "../components/dashboard/SingerFeedback/SingerFeedback";
 import { getMyPairing } from "../services/pairingService";
 import { getMyWallet } from "../services/walletService";
 
@@ -168,6 +170,11 @@ function SingerDashboard() {
                     Need a change? Please contact the organisers.
                 </p>
             )}
+
+            {/* Suggestions & problems - notes to the team */}
+            <SingerFeedback
+                singerId={singerId}
+            />
 
         </main>
 

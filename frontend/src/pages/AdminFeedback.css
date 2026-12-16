@@ -1,0 +1,41 @@
+/* ==========================================================
+   SINGER FEEDBACK - admin inbox (AdminFeedback.jsx)
+   Builds on the Ask Mr.Brain inbox styles (BrainQuestions.css)
+   ========================================================== */
+
+.feedback-status {
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.feedback-status.open {
+    background: rgba(79, 195, 247, 0.14);
+    color: #7fd3fa;
+}
+
+.feedback-status.working {
+    background: rgba(245, 158, 59, 0.16);
+    color: #ffc073;
+}
+
+.feedback-status.fixed {
+    background: rgba(76, 175, 80, 0.16);
+    color: #8ee59a;
+}
+
+.feedback-kind.problem {
+    color: #ff9f9f;
+}
+
+.feedback-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.feedback-last {
+    margin: -4px 0 8px;
+    font-size: 12px;
+    color: #9a9a9a;
+}

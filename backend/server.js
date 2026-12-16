@@ -68,6 +68,9 @@ const maggieRoutes =
 const brainRoutes =
     require("./routes/v1/brainRoutes");
 
+const feedbackRoutes =
+    require("./routes/v1/feedbackRoutes");
+
 const galleryRoutes =
     require("./routes/v1/galleryRoutes");
 
@@ -319,6 +322,21 @@ app.use(
 app.use(
     "/api/v1/brain",
     brainRoutes.publicRouter
+);
+
+
+// ----------------------------------------------------------
+// SINGER SUGGESTIONS & PROBLEMS - notes to the admin team
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/admin",
+    feedbackRoutes.adminRouter
+);
+
+app.use(
+    "/api/v1/feedback",
+    feedbackRoutes.publicRouter
 );
 
 

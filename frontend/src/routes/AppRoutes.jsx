@@ -49,6 +49,7 @@ import AdminPaymentManagement from "../pages/AdminPaymentManagement";
 import JourneyManagement from "../pages/JourneyManagement";
 import Maggie from "../pages/Maggie";
 import BrainQuestions from "../pages/BrainQuestions";
+import AdminFeedback from "../pages/AdminFeedback";
 import SuperAdminDashboard from "../pages/SuperAdminDashboard";
 import ComparisonDashboard from "../pages/ComparisonDashboard";
 import RequireAdminAuth from "../components/admin/RequireAdminAuth";
@@ -336,6 +337,15 @@ function AppRoutes() {
                 element={
                     <RequireAdminAuth>
                         <BrainQuestions />
+                    </RequireAdminAuth>
+                }
+            />
+
+            <Route
+                path="/admin/feedback"
+                element={
+                    <RequireAdminAuth>
+                        <AdminFeedback />
                     </RequireAdminAuth>
                 }
             />

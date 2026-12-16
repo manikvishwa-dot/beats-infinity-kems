@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import ASSETS from "../../config/assets";
 import { getSession, logout } from "../../services/adminService";
 import { getBrainQuestions } from "../../services/brainService";
+import { getFeedbackInbox } from "../../services/feedbackService";
 
 import "./AdminTopbar.css";
 
@@ -55,7 +56,8 @@ const NAV_GROUPS = [
         items: [
             { label: "Journey", path: "/admin/journey", icon: "🖼️" },
             { label: "Maggie", path: "/admin/maggie", icon: "🕵️" },
-            { label: "Ask Mr.Brain", path: "/admin/brain", icon: "💬", badge: "brain" }
+            { label: "Ask Mr.Brain", path: "/admin/brain", icon: "💬", badge: "brain" },
+            { label: "Singer Feedback", path: "/admin/feedback", icon: "💡", badge: "feedback" }
         ]
     }
 
@@ -99,10 +101,16 @@ function AdminTopbar({ loginPath = "/admin/login" }) {
     // Open questions singers sent through Mr.Brain (sidebar badge)
     const [brainOpen, setBrainOpen] = useState(0);
 
+    // Open singer notes (sidebar badge)
+    const [feedbackOpen, setFeedbackOpen] = useState(0);
+
     useEffect(() => {
         let alive = true;
         getBrainQuestions("Open")
             .then(result => { if (alive) setBrainOpen(result.open_count || 0); })
+            .catch(() => {});
+        getFeedbackInbox("Open")
+            .then(result => { if (alive) setFeedbackOpen(result.open_count || 0); })
             .catch(() => {});
         return () => { alive = false; };
     }, [location.pathname]);
@@ -203,6 +211,9 @@ function AdminTopbar({ loginPath = "/admin/login" }) {
                 <span className="admin-side-link-label">{item.label}</span>
                 {item.badge === "brain" && brainOpen > 0 && (
                     <span className="admin-side-badge" title={`${brainOpen} open`}>{brainOpen}</span>
+                )}
+                {item.badge === "feedback" && feedbackOpen > 0 && (
+                    <span className="admin-side-badge" title={`${feedbackOpen} open`}>{feedbackOpen}</span>
                 )}
             </Link>
         );

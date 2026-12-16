@@ -1,0 +1,250 @@
+/* ==========================================================
+   SUGGESTIONS & PROBLEMS - singer dashboard
+   ========================================================== */
+
+.singer-feedback,
+.singer-feedback * {
+    box-sizing: border-box;
+}
+
+.singer-feedback {
+    max-width: 1000px;
+    margin: 24px auto;
+    border-radius: 22px;
+    background: linear-gradient(180deg, #15142b 0%, #0e0d1c 100%);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    font-family: "Poppins", system-ui, sans-serif;
+    color: #EDEDF5;
+    overflow: hidden;
+}
+
+.singer-feedback-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 22px;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-size: 1.05rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.singer-feedback-toggle:focus-visible {
+    outline: 2px solid #FFD27A;
+    outline-offset: -2px;
+}
+
+.singer-feedback-chevron {
+    margin-left: auto;
+    font-size: 0.75rem;
+    opacity: 0.7;
+}
+
+.singer-feedback-new {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #F59E3B;
+    color: #1a1208;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.singer-feedback-body {
+    padding: 0 22px 22px;
+}
+
+.singer-feedback-hint {
+    margin: 0 0 16px;
+    color: rgba(237, 237, 245, 0.75);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.singer-feedback-form {
+    display: grid;
+    gap: 14px;
+}
+
+.singer-feedback-kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.singer-feedback-kinds button {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.04);
+    color: inherit;
+    font: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.singer-feedback-kinds button.selected {
+    border-color: #FFD27A;
+    background: rgba(255, 210, 122, 0.14);
+    color: #FFD27A;
+}
+
+.singer-feedback-label {
+    position: relative;
+    display: grid;
+    gap: 6px;
+    font-size: 0.88rem;
+    color: rgba(237, 237, 245, 0.85);
+}
+
+.singer-feedback-label select,
+.singer-feedback-label textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.25);
+    color: #EDEDF5;
+    font: inherit;
+    font-size: 0.95rem;
+}
+
+.singer-feedback-label select option {
+    color: #111;
+}
+
+.singer-feedback-label textarea {
+    resize: vertical;
+    min-height: 96px;
+    line-height: 1.45;
+}
+
+.singer-feedback-count {
+    justify-self: end;
+    font-size: 0.75rem;
+    opacity: 0.6;
+}
+
+.singer-feedback-notice {
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+}
+
+.singer-feedback-notice.success {
+    background: rgba(76, 175, 80, 0.14);
+    color: #8ee59a;
+}
+
+.singer-feedback-notice.error {
+    background: rgba(255, 107, 107, 0.14);
+    color: #ff8f8f;
+}
+
+.singer-feedback-send {
+    justify-self: start;
+    padding: 11px 22px;
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #FFD27A, #F59E3B);
+    color: #1a1208;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.singer-feedback-send:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.singer-feedback-mine {
+    margin-top: 24px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 16px;
+}
+
+.singer-feedback-mine h3 {
+    margin: 0 0 12px;
+    font-size: 1rem;
+}
+
+.singer-feedback-mine ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+}
+
+.singer-feedback-mine li {
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.singer-feedback-mine li.is-new {
+    border-color: rgba(245, 158, 59, 0.6);
+}
+
+.singer-feedback-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.78rem;
+    opacity: 0.7;
+}
+
+.singer-feedback-message {
+    margin: 8px 0 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+
+.singer-feedback-status {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.singer-feedback-status.open {
+    background: rgba(79, 195, 247, 0.14);
+    color: #7fd3fa;
+}
+
+.singer-feedback-status.working {
+    background: rgba(245, 158, 59, 0.16);
+    color: #ffc073;
+}
+
+.singer-feedback-status.fixed {
+    background: rgba(76, 175, 80, 0.16);
+    color: #8ee59a;
+}
+
+.singer-feedback-reply {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-left: 3px solid #FFD27A;
+    border-radius: 0 10px 10px 0;
+    background: rgba(255, 210, 122, 0.07);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+
+@media (max-width: 600px) {
+    .singer-feedback {
+        margin: 18px 12px;
+    }
+}
