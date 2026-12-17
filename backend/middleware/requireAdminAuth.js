@@ -1,4 +1,5 @@
 const { supabase } = require("../config/supabase");
+const { findSession } = require("../utils/adminSessions");
 
 // ==========================================================
 // BEATS INFINITY - ADMIN AUTH MIDDLEWARE
@@ -37,6 +38,55 @@ const authenticate = async (req, res) => {
     }
 
 
+    // One session per login (admin_sessions) - ends after 30 idle minutes
+    try {
+
+        const session =
+            await findSession(token);
+
+        if (session) {
+
+            const {
+                data: sessionAdmin,
+                error: sessionError
+            } = await supabase
+                .from("admin_users")
+                .select("id,username,full_name,role")
+                .eq("id", session.adminId)
+                .maybeSingle();
+
+            if (sessionError) throw sessionError;
+
+            if (sessionAdmin) {
+                res.setHeader("X-Admin-Session-Expires", session.expiresAt);
+                return sessionAdmin;
+            }
+
+        }
+
+        // Not found -> it may still be an older one-per-account login
+
+    }
+
+    catch (sessionLookupError) {
+
+        console.error(
+            "ADMIN SESSION LOOKUP:",
+            sessionLookupError
+        );
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to verify session."
+        });
+
+        return null;
+
+    }
+
+
+    // Older logins (admin_users.session_token), and every login
+    // until the admin_sessions migration has been run
     const {
         data: admin,
         error

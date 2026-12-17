@@ -1,6 +1,7 @@
 const { supabase } = require("../../config/supabase");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const { createSession, endSession, endAllSessions } = require("../../utils/adminSessions");
 
 // ==========================================================
 // BEATS INFINITY - ADMIN AUTH CONTROLLER
@@ -160,19 +161,35 @@ const login = async (req, res) => {
         }
 
 
+        // Own session for this login - other devices stay logged in.
+        // Falls back to the old one-per-account column until the
+        // admin_sessions migration is run.
+        const session =
+            await createSession(admin.id, req.headers["user-agent"]);
+
         const token =
-            crypto.randomBytes(32).toString("hex");
+            session
+                ? session.token
+                : crypto.randomBytes(32).toString("hex");
 
         const expiresAt =
-            new Date(
-                Date.now() + SESSION_DURATION_MS
-            ).toISOString();
+            session
+                ? session.expiresAt
+                : new Date(
+                    Date.now() + SESSION_DURATION_MS
+                ).toISOString();
 
 
         const {
             data: updated,
             error: updateError
-        } = await supabase
+        } = session
+            ? await supabase
+                .from("admin_users")
+                .select("id,username,full_name,role")
+                .eq("id", admin.id)
+                .single()
+            : await supabase
 
             .from("admin_users")
 
@@ -240,7 +257,11 @@ const login = async (req, res) => {
             token,
 
             expires_at:
-                expiresAt
+                expiresAt,
+
+            // true = ends after 30 minutes without use (pushed ahead while active)
+            idle_timeout:
+                Boolean(session)
 
         });
 
@@ -282,6 +303,12 @@ const logout = async (req, res) => {
 
         const adminId =
             req.admin?.id;
+
+        // Ends this device's session only
+        const authHeader = req.headers.authorization || "";
+        if (authHeader.startsWith("Bearer ")) {
+            await endSession(authHeader.slice(7).trim());
+        }
 
 
         if (adminId) {
@@ -584,6 +611,11 @@ const changeAdminPassword = async (req, res) => {
             })
 
             .eq("id", targetId);
+
+        // ...and every other device logged in to that account
+        if (!updateError) {
+            await endAllSessions(targetId);
+        }
 
 
         if (updateError) {

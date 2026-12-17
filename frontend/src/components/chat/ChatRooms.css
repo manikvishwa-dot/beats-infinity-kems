@@ -1656,3 +1656,69 @@
         display: grid;
     }
 }
+
+/* ==========================================================
+   HOST TOOLS - coloured icon buttons (red bin, gold pin, blue mute)
+   ========================================================== */
+
+.chat-tools {
+    gap: 4px;
+}
+
+.chat-shell .chat-tool,
+.chat-shell .chat-mute > button.chat-tool {
+    width: 24px;
+    height: 24px;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    opacity: 1;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.chat-shell .chat-tool:hover,
+.chat-shell .chat-tool:focus-visible {
+    transform: scale(1.15);
+}
+
+.chat-shell .chat-tool-delete {
+    background: #FFE3E3;
+    color: #E5383B;
+}
+
+.chat-shell .chat-tool-delete:hover,
+.chat-shell .chat-tool-delete:focus-visible {
+    background: #E5383B;
+    color: #fff;
+}
+
+.chat-shell .chat-tool-pin {
+    background: #FFF1CC;
+    color: #C98A00;
+}
+
+.chat-shell .chat-tool-pin.on,
+.chat-shell .chat-tool-pin:hover,
+.chat-shell .chat-tool-pin:focus-visible {
+    background: #F2A900;
+    color: #fff;
+}
+
+.chat-shell .chat-tool-mute {
+    background: #E1ECFF;
+    color: #2F6FE4;
+}
+
+.chat-shell .chat-tool-mute:hover,
+.chat-shell .chat-tool-mute:focus-visible {
+    background: #2F6FE4;
+    color: #fff;
+}
+
+/* on your own purple bubble: white rings so they stand out */
+.chat-message.mine .chat-tool {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}

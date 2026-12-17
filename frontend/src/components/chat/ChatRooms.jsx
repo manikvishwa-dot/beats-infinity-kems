@@ -81,6 +81,22 @@ const colourOf = name => {
     return AVATAR_COLOURS[hash % AVATAR_COLOURS.length];
 };
 
+// Host tools as coloured icons (not emojis), so they never look like
+// part of a message: red bin, gold pin, blue mute
+const TOOL_PATHS = {
+    delete: "M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z",
+    pin: "M14 2l8 8-2 2-1-1-4 4v4l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h4l4-4-1-1 2-2Z",
+    mute: "M3 9h4l5-4v14l-5-4H3V9Zm13.6.2L18 10.6l1.4-1.4 1.4 1.4-1.4 1.4 1.4 1.4-1.4 1.4-1.4-1.4-1.4 1.4-1.4-1.4 1.4-1.4-1.4-1.4 1.4-1.4Z"
+};
+
+function ToolIcon({ name }) {
+    return (
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+            <path d={TOOL_PATHS[name]} fill="currentColor" />
+        </svg>
+    );
+}
+
 function Avatar({ name, host = false, online = false, size = 36 }) {
     const [from, to] = host ? ["#FFB547", "#FF7A59"] : colourOf(name);
     return (
@@ -1116,20 +1132,22 @@ function ChatRooms({ mode = "singer", singerId }) {
                                         {message.sender_type === "admin" && <span className="chat-host-tag">Host</span>}
                                         {!client.isAdmin && me?.is_moderator && !message.deleted && activeRoom?.kind !== "dm" && message.sender_type === "singer" && message.kind !== "clear" && (
                                             <span className="chat-tools">
-                                                <button type="button" title="Remove this message (moderator)" onClick={() => moderate(message, { deleted: true })}>🗑</button>
+                                                <button type="button" className="chat-tool chat-tool-delete" title="Remove this message (moderator)" aria-label="Remove this message" onClick={() => moderate(message, { deleted: true })}><ToolIcon name="delete" /></button>
                                             </span>
                                         )}
                                         {client.isAdmin && !message.deleted && activeRoom?.kind !== "dm" && (
                                             <span className="chat-tools">
-                                                <button type="button" title={message.pinned ? "Unpin" : "Pin to the top"} onClick={() => moderate(message, { pinned: !message.pinned })}>📌</button>
-                                                <button type="button" title="Delete" onClick={() => moderate(message, { deleted: true })}>🗑</button>
+                                                <button type="button" className={`chat-tool chat-tool-pin${message.pinned ? " on" : ""}`} title={message.pinned ? "Unpin" : "Pin to the top"} aria-label={message.pinned ? "Unpin" : "Pin to the top"} onClick={() => moderate(message, { pinned: !message.pinned })}><ToolIcon name="pin" /></button>
+                                                <button type="button" className="chat-tool chat-tool-delete" title="Delete" aria-label="Delete this message" onClick={() => moderate(message, { deleted: true })}><ToolIcon name="delete" /></button>
                                                 {message.sender_type === "singer" && message.singer_id && (
                                                     <button
                                                         type="button"
+                                                        className="chat-tool chat-tool-mute"
                                                         title="Pause this singer's messages"
+                                                        aria-label="Pause this singer's messages"
                                                         onClick={() => setMuteFor(current => current === `m${message.id}` ? null : `m${message.id}`)}
                                                     >
-                                                        🔇
+                                                        <ToolIcon name="mute" />
                                                     </button>
                                                 )}
                                                 {muteFor === `m${message.id}` && (
@@ -1403,10 +1421,12 @@ function ChatRooms({ mode = "singer", singerId }) {
                                 <span className="chat-mute">
                                     <button
                                         type="button"
+                                        className="chat-tool chat-tool-mute"
                                         title="Pause this singer's messages"
+                                        aria-label={`Pause ${person.name}'s messages`}
                                         onClick={() => setMuteFor(current => current === person.key ? null : person.key)}
                                     >
-                                        🔇
+                                        <ToolIcon name="mute" />
                                     </button>
                                     {muteFor === person.key && (
                                         <span className="chat-mute-menu">

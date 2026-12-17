@@ -11,6 +11,55 @@ const STORAGE_KEY =
     "beatsInfinityAdmin";
 
 
+// ==========================================================
+// 30 MINUTES WITHOUT USE -> LOGGED OUT
+//
+// The server ends a session 30 minutes after its last request.
+// Pages that refresh on their own (chat, badges) keep making
+// requests, so the browser also watches for real use - taps,
+// clicks, keys, scrolling - shared across tabs, and drops the
+// login after 30 minutes with none.
+// ==========================================================
+
+const IDLE_MS =
+    30 * 60 * 1000;
+
+const ACTIVITY_KEY =
+    "beatsInfinityAdminActiveAt";
+
+let lastMarked = 0;
+
+const markActive = () => {
+
+    if (Date.now() - lastMarked < 15 * 1000) return;
+
+    lastMarked = Date.now();
+
+    try {
+        localStorage.setItem(ACTIVITY_KEY, String(lastMarked));
+    }
+    catch {
+        // private browsing - nothing to remember
+    }
+
+};
+
+const lastActiveAt = () => {
+    try {
+        return Number(localStorage.getItem(ACTIVITY_KEY)) || 0;
+    }
+    catch {
+        return 0;
+    }
+};
+
+if (typeof window !== "undefined") {
+    ["pointerdown", "keydown", "wheel", "touchstart", "scroll"].forEach(type =>
+        window.addEventListener(type, markActive, { passive: true, capture: true })
+    );
+}
+
+
 const handleResponse = async (response) => {
 
     let data = {};
@@ -94,6 +143,9 @@ const login = async (
         data.token
     ) {
 
+        lastMarked = 0;
+        markActive();
+
         localStorage.setItem(
 
             STORAGE_KEY,
@@ -107,7 +159,11 @@ const login = async (
                     data.token,
 
                 expiresAt:
-                    data.expires_at
+                    data.expires_at,
+
+                // Ends after 30 minutes without use (see getSession)
+                idleTimeout:
+                    Boolean(data.idle_timeout)
 
             })
 
@@ -168,6 +224,28 @@ const getSession = () => {
             );
 
             return null;
+
+        }
+
+
+        // 30 minutes with no taps, clicks or keys (in any tab) -> logged out
+        if (session.idleTimeout) {
+
+            const active =
+                lastActiveAt();
+
+            if (
+                active &&
+                Date.now() - active > IDLE_MS
+            ) {
+
+                localStorage.removeItem(
+                    STORAGE_KEY
+                );
+
+                return null;
+
+            }
 
         }
 
