@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
 import PasswordToggleInput from "../components/common/PasswordToggleInput";
+import PaymentQrSettings from "../components/admin/PaymentQrSettings";
 import { getEvents, getFinanceSummary, createExpense, deleteExpense } from "../services/eventService";
 import { getSession, logout, listAdminUsers, changeAdminPassword } from "../services/adminService";
 
@@ -473,6 +474,8 @@ function SuperAdminDashboard() {
                         </div>
                     </>
                 )}
+
+                <PaymentQrSettings />
 
                 <div className="finance-section">
                     <h2>🔐 Change Password</h2>

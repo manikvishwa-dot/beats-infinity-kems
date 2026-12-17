@@ -77,6 +77,9 @@ const chatRoutes =
 const galleryRoutes =
     require("./routes/v1/galleryRoutes");
 
+const paymentSettingsRoutes =
+    require("./routes/v1/paymentSettingsRoutes");
+
 
 // ==========================================================
 // EXPRESS APP
@@ -426,6 +429,16 @@ app.use(
 app.use(
     "/api/v1/gallery",
     galleryRoutes
+);
+
+
+// ----------------------------------------------------------
+// PAYMENT QR (Super Admin can change it)
+// ----------------------------------------------------------
+
+app.use(
+    "/api/v1/payment-settings",
+    paymentSettingsRoutes
 );
 
 

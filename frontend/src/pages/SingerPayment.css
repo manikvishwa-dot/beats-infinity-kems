@@ -326,3 +326,27 @@
     .payment-header { border-radius: 0; }
     .payment-content { padding: 24px 18px 30px; }
 }
+
+/* ---------- QR still loading / couldn't load ---------- */
+.payment-qr-wait {
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: #77768a;
+    font-size: 15px;
+}
+
+.payment-qr-wait button {
+    padding: 8px 18px;
+    border: none;
+    border-radius: 999px;
+    background: #6d35cf;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.qr-section .payment-qr-to { margin: 12px 0 0; color: #55546a; font-size: 14px; }

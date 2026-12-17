@@ -22,15 +22,15 @@ import {
     getMyPayment
 } from "../services/paymentService";
 import { logout } from "../services/singerService";
+import { getPaymentQr } from "../services/paymentSettingsService";
 
 import "./SingerPayment.css";
 
 const PAYMENT_AMOUNT = 700;
 
-// Same UPI account as the QR code (public/payment-qr.jpeg). Change
-// both together if the receiving account ever changes.
-const UPI_ID = "geethauday2385-1@okaxis";
-const UPI_NAME = "Geetha Uday";
+// The QR image and the UPI account the GPay button pays come from
+// the server together (the Super Admin can change them), so the
+// QR and the button always pay the same account.
 
 const IS_IOS = typeof navigator !== "undefined" &&
     (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -51,19 +51,19 @@ const paymentNote = () => {
 };
 
 // Opens GPay with the UPI ID, name, amount and note filled in
-const upiQuery = amount => new URLSearchParams({
-    pa: UPI_ID,
-    pn: UPI_NAME,
+const upiQuery = (amount, account) => new URLSearchParams({
+    pa: account.upi_id,
+    pn: account.upi_name,
     am: String(amount),
     cu: "INR",
     tn: paymentNote()
 }).toString().replace(/\+/g, "%20").replace(/%40/g, "@");
 
-const gpayLink = amount => (IS_IOS
-    ? `gpay://upi/pay?${upiQuery(amount)}`
-    : `intent://pay?${upiQuery(amount)}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`);
+const gpayLink = (amount, account) => (IS_IOS
+    ? `gpay://upi/pay?${upiQuery(amount, account)}`
+    : `intent://pay?${upiQuery(amount, account)}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`);
 
-const anyUpiLink = amount => `upi://pay?${upiQuery(amount)}`;
+const anyUpiLink = (amount, account) => `upi://pay?${upiQuery(amount, account)}`;
 // 6 songs in all: duets + male duets + the optional solo
 const SONG_COUNT = 6;
 
@@ -180,6 +180,27 @@ const SingerPayment = () => {
     const [success, setSuccess] = useState("");
     const [confirmationDialogOpen, setConfirmationDialogOpen] =
         useState(false);
+
+    // null while loading - never show an old QR in the meantime
+    const [payQr, setPayQr] = useState(null);
+    const [payQrError, setPayQrError] = useState(false);
+    const [payQrTry, setPayQrTry] = useState(0);
+
+    useEffect(() => {
+        let alive = true;
+        getPaymentQr()
+            .then(qr => alive && setPayQr(qr))
+            .catch(requestError => {
+                console.error("Payment QR error:", requestError);
+                if (alive) setPayQrError(true);
+            });
+        return () => { alive = false; };
+    }, [payQrTry]);
+
+    const retryPayQr = () => {
+        setPayQrError(false);
+        setPayQrTry(count => count + 1);
+    };
 
     const singerId = useMemo(
         () => getSingerId(),
@@ -579,22 +600,35 @@ const SingerPayment = () => {
                         </p>
 
                         <div className="qr-frame">
-                            <img
-                                src="/payment-qr.jpeg"
-                                alt="UPI payment QR code"
-                                className="payment-qr"
-                            />
+                            {payQr ? (
+                                <img
+                                    src={payQr.qr_url}
+                                    alt="UPI payment QR code"
+                                    className="payment-qr"
+                                />
+                            ) : payQrError ? (
+                                <div className="payment-qr-wait">
+                                    Couldn't load the QR code.
+                                    <button type="button" onClick={retryPayQr}>Try again</button>
+                                </div>
+                            ) : (
+                                <div className="payment-qr-wait">Loading QR code...</div>
+                            )}
                         </div>
 
-                        {(IS_IOS || IS_ANDROID) && amountDue > 0 && (
+                        {payQr && (
+                            <p className="payment-qr-to">Pays to <strong>{payQr.upi_name}</strong></p>
+                        )}
+
+                        {payQr && (IS_IOS || IS_ANDROID) && amountDue > 0 && (
                             <div className="upi-apps">
                                 <span className="upi-or">or pay on this phone</span>
-                                <a className="gpay-button" href={gpayLink(amountDue)}>
+                                <a className="gpay-button" href={gpayLink(amountDue, payQr)}>
                                     <span className="gpay-mark" aria-hidden="true">G</span>
                                     Pay ₹{amountDue} with GPay
                                 </a>
                                 {IS_ANDROID && (
-                                    <a className="upi-other" href={anyUpiLink(amountDue)}>
+                                    <a className="upi-other" href={anyUpiLink(amountDue, payQr)}>
                                         Other UPI app (PhonePe, Paytm…)
                                     </a>
                                 )}

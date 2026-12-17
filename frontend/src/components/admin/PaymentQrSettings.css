@@ -1,0 +1,101 @@
+/* ==========================================================
+   SUPER ADMIN - PAYMENT QR CODE
+   ========================================================== */
+
+.payqr-intro { margin: -4px 0 16px; opacity: 0.8; }
+
+.payqr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 18px;
+}
+
+.payqr-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 18px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    text-align: center;
+}
+
+.payqr-form { align-items: stretch; text-align: left; }
+.payqr-form .payqr-image,
+.payqr-form .payqr-empty { align-self: center; }
+
+.payqr-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.75;
+}
+
+.payqr-image {
+    width: 200px;
+    height: 200px;
+    object-fit: contain;
+    padding: 8px;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.payqr-empty {
+    width: 200px;
+    height: 200px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    border: 2px dashed rgba(255, 255, 255, 0.25);
+    opacity: 0.7;
+}
+
+.payqr-upi { font-family: monospace; font-size: 0.95rem; word-break: break-all; }
+.payqr-note { font-size: 0.8rem; opacity: 0.7; }
+
+.payqr-pick { align-self: center; cursor: pointer; }
+
+.payqr-ok {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(46, 204, 113, 0.15);
+    color: #2ecc71;
+    font-size: 0.85rem;
+}
+
+.payqr-form .finance-expense-field input { width: 100%; box-sizing: border-box; }
+
+.payqr-check {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.payqr-check input { margin-top: 3px; }
+
+.payqr-history { margin-top: 20px; }
+.payqr-history h3 { margin: 0 0 10px; font-size: 1rem; }
+
+.payqr-history ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.payqr-history li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 0.85rem;
+}
