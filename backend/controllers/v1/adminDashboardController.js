@@ -50,9 +50,9 @@ const getSingersOverview = async (req, res) => {
 
             .from("payments")
 
-            .select(
-                "id,singer_id,status,payment_type,amount,selected_song_ids,created_at,event_id"
-            )
+            // "*" so preferred_song_ids (★) comes along when that
+            // column exists, without failing when it doesn't
+            .select("*")
 
             .order(
                 "created_at",
@@ -362,7 +362,12 @@ const getSingersOverview = async (req, res) => {
 
                                         title:
                                             songMap.get(songId)?.title ||
-                                            null
+                                            null,
+
+                                        // starred by the singer as a top pick
+                                        preferred:
+                                            Array.isArray(payment.preferred_song_ids) &&
+                                            payment.preferred_song_ids.map(String).includes(String(songId))
 
                                     })
                                 );

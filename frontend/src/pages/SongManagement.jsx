@@ -163,6 +163,7 @@ function SongManagement() {
                     .map(song => ({
                         song_id: song.song_id,
                         song_title: song.title,
+                        preferred: Boolean(song.preferred),
                         singer_id: singer.singer_id,
                         singer_name: singer.singer_name,
                         gender: singer.gender,
@@ -691,6 +692,11 @@ function SongManagement() {
                                             <div className="song-title-cell">
                                                 <div className="table-song-icon">🎵</div>
                                                 <strong>{row.song_title}</strong>
+                                                {row.preferred && (
+                                                    <span className="song-preferred-badge" title={`${row.singer_name} starred this as a top pick`}>
+                                                        ★ Preferred
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
                                         <td>{row.singer_name}</td>
