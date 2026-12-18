@@ -210,8 +210,8 @@ export const TOPICS = [
     {
         id: "star",
         keys: ["star", "preferred", "favourite", "favorite", "priority", "top priority", "ஸ்டார்", "பிடித்த"],
-        en: "Tap the ☆ next to a duet to make it ⭐ **preferred** - you can star up to **2**. It tells the team which songs you'd love most when pairing. Tap again to remove it.",
-        ta: "Duet பக்கத்துல இருக்குற ☆-ஐ தட்டுனா அது ⭐ **preferred** ஆயிடும் - **2** songs-க்கு star போடலாம். Pairing பண்ணும் போது உங்களுக்கு எந்த பாட்டு ரொம்ப பிடிக்கும்னு team-க்கு தெரியும். திரும்ப தட்டுனா star போயிடும்.",
+        en: "Tap the ☆ next to a duet to make it ⭐ **preferred** - you can star up to **2**. It tells the team which songs you'd love most when pairing. Tap again to remove it. Already submitted and forgot? Open **My Songs** again - you can still star them there.",
+        ta: "Duet பக்கத்துல இருக்குற ☆-ஐ தட்டுனா அது ⭐ **preferred** ஆயிடும் - **2** songs-க்கு star போடலாம். Pairing பண்ணும் போது உங்களுக்கு எந்த பாட்டு ரொம்ப பிடிக்கும்னு team-க்கு தெரியும். திரும்ப தட்டுனா star போயிடும். Songs submit பண்ணிட்டு star போட மறந்துட்டீங்களா? திரும்ப **My Songs** open பண்ணி இப்பவும் star போடலாம்.",
         next: ["add_songs"]
     },
 

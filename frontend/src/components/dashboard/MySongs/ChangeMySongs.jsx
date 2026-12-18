@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import SongPicker from "./SongPicker";
 import {
     getChangeableSongs,
-    changeMySong
+    changeMySong,
+    setMyPreferredSongs
 } from "../../../services/songChangeService";
 
 // ==========================================================
@@ -31,6 +32,7 @@ function ChangeMySongs({ singerId, onActiveChange }) {
     const [data, setData] = useState(null);
     const [editingId, setEditingId] = useState(null);
     const [notice, setNotice] = useState(null);
+    const [starSaving, setStarSaving] = useState(false);
 
     const apply = useCallback(result => {
         setData(result);
@@ -80,6 +82,47 @@ function ChangeMySongs({ singerId, onActiveChange }) {
 
     const unpairedCount = data.songs.filter(song => !song.locked).length;
 
+    // ★ PREFERRED - up to 2 duets, saved as soon as they're tapped
+    const maxPreferred = data.max_preferred || 2;
+    const starredIds = data.songs.filter(song => song.preferred).map(song => song.song_id);
+
+    const toggleStar = async song => {
+
+        if (starSaving) return;
+
+        const next = song.preferred
+            ? starredIds.filter(id => id !== song.song_id)
+            : [...starredIds, song.song_id];
+
+        if (next.length > maxPreferred) {
+            setNotice({ type: "error", text: `You can star up to ${maxPreferred} songs. Tap a ★ to remove it first.` });
+            return;
+        }
+
+        setStarSaving(true);
+        setNotice(null);
+
+        // Show it at once; put it back if saving fails
+        const before = data;
+        setData(current => ({
+            ...current,
+            songs: current.songs.map(item => ({ ...item, preferred: next.includes(item.song_id) }))
+        }));
+
+        try {
+            const result = await setMyPreferredSongs(singerId, next);
+            setNotice({ type: "success", text: result.message });
+        }
+        catch (error) {
+            setData(before);
+            setNotice({ type: "error", text: error.message || "Unable to save your stars." });
+        }
+        finally {
+            setStarSaving(false);
+        }
+
+    };
+
     return (
 
         <div className="selected-songs-section">
@@ -100,6 +143,14 @@ function ChangeMySongs({ singerId, onActiveChange }) {
                     ? "You can still change a song that isn't paired yet - tap Change next to it. Paired songs can only be changed by the Beats Infinity team."
                     : "All your songs are paired or waiting for the team's approval - please contact the organisers to change any of them."}
             </p>
+
+            {data.songs.some(song => song.kind === "duet") && (
+                <p className="song-preferred-hint">
+                    {starredIds.length === 0
+                        ? <>Forgot your favourites? Tap <b>☆</b> next to up to {maxPreferred} duets you'd love most - the team uses them when pairing.</>
+                        : <>⭐ {starredIds.length} of {maxPreferred} preferred. Tap a <b>★</b> to remove it{starredIds.length < maxPreferred ? " or ☆ to add one" : ""}.</>}
+                </p>
+            )}
 
             {notice && (
                 <div className={`songs-status-banner ${notice.type}`}>{notice.text}</div>
@@ -129,6 +180,25 @@ function ChangeMySongs({ singerId, onActiveChange }) {
 
                                         <div className="song-row-info">
                                             <div className="song-row-title">
+                                                {song.kind === "duet" && (
+                                                    <button
+                                                        type="button"
+                                                        className={`song-row-star${song.preferred ? " is-on" : ""}${!song.preferred && starredIds.length >= maxPreferred ? " is-full" : ""}`}
+                                                        onClick={() => toggleStar(song)}
+                                                        disabled={starSaving}
+                                                        aria-pressed={Boolean(song.preferred)}
+                                                        aria-label={song.preferred ? "Remove from preferred songs" : "Mark as preferred song"}
+                                                        title={
+                                                            song.preferred
+                                                                ? "Preferred - tap to remove"
+                                                                : starredIds.length >= maxPreferred
+                                                                    ? `You've starred ${maxPreferred} songs already`
+                                                                    : "Tap to mark as a preferred song"
+                                                        }
+                                                    >
+                                                        {song.preferred ? "★" : "☆"}
+                                                    </button>
+                                                )}
                                                 <span>{song.title}</span>
                                             </div>
                                             <div className="song-row-subtitle">

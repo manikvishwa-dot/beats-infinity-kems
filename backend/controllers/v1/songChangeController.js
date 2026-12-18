@@ -40,6 +40,9 @@ const keyOf = song => `${songKey(song?.title)}|${songKey(song?.movie)}`;
 
 const SECTION_LABEL = { duet: "duet", male_duet: "male duet", solo: "solo" };
 
+// Same limit as the payment step: up to 2 duets can be ★ preferred
+const MAX_PREFERRED = 2;
+
 
 // ----------------------------------------------------------
 // Everything about the singer's songs this event
@@ -136,6 +139,8 @@ const loadSongs = async singerId => {
         if (title) lockByTitle.set(title, better(lockByTitle.get(title)));
     });
 
+    const starred = new Set(idsOf(payment.preferred_song_ids));
+
     const songs = slots
         .map(({ id, kind }) => {
 
@@ -157,7 +162,9 @@ const loadSongs = async singerId => {
                 title: song.title || "",
                 movie: song.movie || "",
                 locked: Boolean(reason),
-                reason
+                reason,
+                // ★ only duets can be preferred
+                preferred: kind === "duet" && starred.has(id)
             };
 
         })
@@ -182,6 +189,7 @@ const getMySongs = async (req, res) => {
             success: true,
             can_change: Boolean(payment),
             payment_status: payment?.status || null,
+            max_preferred: MAX_PREFERRED,
             songs
         });
 
@@ -376,4 +384,82 @@ const changeMySong = async (req, res) => {
 };
 
 
-module.exports = { getMySongs, changeMySong };
+// ==========================================================
+// PUT /api/v1/song-changes/preferred
+//
+// Body: { singer_id, song_ids: [up to 2 of my duet song ids] }
+//
+// After submitting, a singer who forgot to ★ their favourite
+// duets (or changed their mind) sets them here. Replaces the
+// whole list, so [] removes all stars.
+// ==========================================================
+
+const setMyPreferred = async (req, res) => {
+
+    try {
+
+        const singerId = cleanText(req.body?.singer_id);
+        const raw = req.body?.song_ids;
+
+        if (!Array.isArray(raw)) throw httpError(400, "song_ids must be a list.");
+
+        const wanted = [...new Set(raw.map(id => cleanText(id)).filter(Boolean))];
+
+        if (wanted.length > MAX_PREFERRED) {
+            throw httpError(400, `You can star up to ${MAX_PREFERRED} songs.`);
+        }
+
+        const { payment, songs } = await loadSongs(singerId);
+
+        if (!payment) {
+            throw httpError(409, "You can star songs here after you've made the payment. Until then, star them in My Songs.");
+        }
+
+        const duetIds = new Set(songs.filter(song => song.kind === "duet").map(song => song.song_id));
+
+        if (wanted.some(id => !duetIds.has(id))) {
+            throw httpError(400, "Only your duet songs can be starred - please reload and try again.");
+        }
+
+        // Only if nobody else changed the payment meanwhile
+        const { data: saved, error: updateError } = await supabase
+            .from("payments")
+            .update({ preferred_song_ids: wanted })
+            .eq("id", payment.id)
+            .eq("status", payment.status)
+            .select("id")
+            .maybeSingle();
+
+        if (updateError) {
+            if (/preferred_song_ids/i.test(updateError.message || "")) {
+                throw httpError(503, "Starring songs isn't switched on yet - please try again later.");
+            }
+            throw updateError;
+        }
+
+        if (!saved) throw httpError(409, "Your payment was just updated by the team - please reload and try again.");
+
+        return res.status(200).json({
+            success: true,
+            message: wanted.length
+                ? `Saved - ${wanted.length === 1 ? "1 preferred song" : `${wanted.length} preferred songs`} ★`
+                : "Stars removed.",
+            preferred_song_ids: wanted
+        });
+
+    }
+    catch (error) {
+
+        if (!error.status) console.error("SONG CHANGES - PREFERRED:", error);
+
+        return res.status(error.status || 500).json({
+            success: false,
+            message: error.status ? error.message : "Unable to save your stars. Please try again."
+        });
+
+    }
+
+};
+
+
+module.exports = { getMySongs, changeMySong, setMyPreferred };

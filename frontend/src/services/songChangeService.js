@@ -31,3 +31,11 @@ export const changeMySong = (singerId, oldSongId, title, movie) =>
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ singer_id: singerId, old_song_id: oldSongId, title, movie })
     }).then(handleResponse);
+
+// { message, preferred_song_ids } - up to 2 duet song ids; [] removes all
+export const setMyPreferredSongs = (singerId, songIds) =>
+    fetch(`${URL}/preferred`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ singer_id: singerId, song_ids: songIds })
+    }).then(handleResponse);
