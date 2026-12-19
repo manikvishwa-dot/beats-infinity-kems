@@ -441,119 +441,110 @@ const getAvailableSongs = async (req, res) => {
 };
 
 
-// ==========================================================
-// POST /api/v1/song-pool/select   { singer_id, song_id }
-// ==========================================================
+// ----------------------------------------------------------
+// TAKE ONE POOL SONG - shared by the first song selection
+// (selectSong below) and by changing a song after payment
+// (songChangeController).
+//
+// Checks every pool rule (opposite gender / male duets, one song
+// per other singer, no title twice, up to 3 picks, 6 in all),
+// gives the taker their own copy of the song and makes the
+// Pending pairing for the team to approve.
+//
+// myTitles: the titles already on the singer's list (without the
+// one being replaced) - a pool song with one of those is refused.
+//
+// Returns { copy, row } - row is the new pairing. Throws an
+// httpError the caller can show; leaves nothing behind on failure.
+// ----------------------------------------------------------
 
-const selectSong = async (req, res) => {
+const reservePoolSong = async ({ singer, event, state, songId, kind, myTitles = [] }) => {
 
-    let copyId = null;
+    const candidates = buildPool(state).filter(item =>
+        item.kind === kind &&
+        item.ownerId !== singer.id &&
+        (kind === "male_duet" || item.ownerGender === opposite(singer.gender))
+    );
 
-    try {
+    const clicked = candidates.find(item => item.song_id === songId);
 
-        const singer = await loadSinger(cleanText(req.body?.singer_id));
-        const songId = cleanText(req.body?.song_id);
+    // ONE SONG PER SINGER - a singer may take only one song from
+    // any one other singer. If the same song is also available
+    // from someone they haven't taken from yet, use that copy
+    // instead; otherwise ask for a different song (never naming
+    // whose song it is).
+    const usedOwners = ownersTakenFrom(state, singer.id);
 
-        if (!songId) throw httpError(400, "song_id is required.");
+    let entry = clicked;
 
-        // "male_duet" = join another man's male duet
-        const kind = cleanText(req.body?.kind) === "male_duet" ? "male_duet" : "duet";
+    if (clicked && usedOwners.has(clicked.ownerId)) {
 
-        if (kind === "male_duet" && singer.gender !== "male") {
-            throw httpError(400, MESSAGES.maleOnly);
-        }
+        const sameSong = `${songKey(clicked.title)}|${songKey(clicked.movie)}`;
 
-        const event = await loadEvent();
-
-        if (!event) throw httpError(409, "There's no active event right now.");
-
-        const state = await loadEventState(event.id);
-
-        if (state.picksBySinger.has(singer.id)) {
-            throw httpError(409, MESSAGES.locked);
-        }
-
-        const candidates = buildPool(state).filter(item =>
-            item.kind === kind &&
-            item.ownerId !== singer.id &&
-            (kind === "male_duet" || item.ownerGender === opposite(singer.gender))
+        entry = candidates.find(item =>
+            !usedOwners.has(item.ownerId) &&
+            `${songKey(item.title)}|${songKey(item.movie)}` === sameSong
         );
 
-        const clicked = candidates.find(item => item.song_id === songId);
+        if (!entry) throw httpError(409, MESSAGES.sameSinger);
 
-        // ONE SONG PER SINGER - a singer may take only one song from
-        // any one other singer. If the same song is also available
-        // from someone they haven't taken from yet, use that copy
-        // instead; otherwise ask for a different song (never naming
-        // whose song it is).
-        const usedOwners = ownersTakenFrom(state, singer.id);
+    }
 
-        let entry = clicked;
+    if (!entry) {
+        const wasPaired = state.pairings.some(row =>
+            ACTIVE.includes(row.status) &&
+            (row.source_song_id === songId || row.song_id === songId)
+        );
+        throw httpError(409, wasPaired ? MESSAGES.taken : MESSAGES.gone);
+    }
 
-        if (clicked && usedOwners.has(clicked.ownerId)) {
+    // Same title already among my own requests, or my own songs?
+    const mine = myRequests(state, singer.id).filter(row => ACTIVE.includes(row.status));
 
-            const sameSong = `${songKey(clicked.title)}|${songKey(clicked.movie)}`;
+    if (mine.some(row => songKey(row.title) === songKey(entry.title))) {
+        throw httpError(409, "You've already picked this song.");
+    }
 
-            entry = candidates.find(item =>
-                !usedOwners.has(item.ownerId) &&
-                `${songKey(item.title)}|${songKey(item.movie)}` === sameSong
-            );
+    if (myTitles.some(title => songKey(title) === songKey(entry.title))) {
+        throw httpError(409, "This song is already in your list.");
+    }
 
-            if (!entry) throw httpError(409, MESSAGES.sameSinger);
+    // Up to 3 man + woman picks; male duet joins don't count
+    // toward the 3, only toward the 6 songs in all
+    const myJoins = mine.filter(row => row.kind === "male_duet").length;
 
-        }
+    if (mine.length >= TOTAL_SONGS) throw httpError(409, MESSAGES.full);
 
-        if (!entry) {
-            const wasPaired = state.pairings.some(row =>
-                ACTIVE.includes(row.status) &&
-                (row.source_song_id === songId || row.song_id === songId)
-            );
-            throw httpError(409, wasPaired ? MESSAGES.taken : MESSAGES.gone);
-        }
+    if (kind === "duet" && mine.length - myJoins >= POOL_LIMIT) {
+        throw httpError(409, MESSAGES.limit);
+    }
 
-        // Same title already among my own requests?
-        const mine = myRequests(state, singer.id).filter(row => ACTIVE.includes(row.status));
+    // The taker's own copy - becomes one of their 6 duets
+    const { data: copy, error: copyError } = await supabase
+        .from("songs")
+        .insert({
+            title: entry.title,
+            movie: entry.movie || null,
+            album: entry.movie || null,
+            music_director: null,
+            language: "Tamil",
+            thumbnail: "",
+            provider: "Available Songs",
+            karaoke_available: true,
+            difficulty: "Medium",
+            male_singers: [],
+            female_singers: [],
+            theme_tags: [],
+            is_duet: true,
+            song_type: "Duet",
+            event_id: event.id
+        })
+        .select("id,title,movie")
+        .single();
 
-        if (mine.some(row => songKey(row.title) === songKey(entry.title))) {
-            throw httpError(409, "You've already picked this song.");
-        }
+    if (copyError) throw copyError;
 
-        // Up to 3 man + woman picks; male duet joins don't count
-        // toward the 3, only toward the 6 songs in all
-        const myJoins = mine.filter(row => row.kind === "male_duet").length;
-
-        if (mine.length >= TOTAL_SONGS) throw httpError(409, MESSAGES.full);
-
-        if (kind === "duet" && mine.length - myJoins >= POOL_LIMIT) {
-            throw httpError(409, MESSAGES.limit);
-        }
-
-        // The taker's own copy - becomes one of their 6 duets
-        const { data: copy, error: copyError } = await supabase
-            .from("songs")
-            .insert({
-                title: entry.title,
-                movie: entry.movie || null,
-                album: entry.movie || null,
-                music_director: null,
-                language: "Tamil",
-                thumbnail: "",
-                provider: "Available Songs",
-                karaoke_available: true,
-                difficulty: "Medium",
-                male_singers: [],
-                female_singers: [],
-                theme_tags: [],
-                is_duet: true,
-                song_type: "Duet",
-                event_id: event.id
-            })
-            .select("id,title,movie")
-            .single();
-
-        if (copyError) throw copyError;
-
-        copyId = copy.id;
+    try {
 
         const singerIsMale = singer.gender === "male";
 
@@ -588,7 +579,49 @@ const selectSong = async (req, res) => {
             throw pairingError;
         }
 
-        const row = Array.isArray(pairing) ? pairing[0] : pairing;
+        return { copy, row: Array.isArray(pairing) ? pairing[0] : pairing };
+
+    }
+    catch (error) {
+        // Didn't get the song - don't leave the unused copy behind
+        await supabase.from("songs").delete().eq("id", copy.id);
+        throw error;
+    }
+
+};
+
+
+// ==========================================================
+// POST /api/v1/song-pool/select   { singer_id, song_id }
+// ==========================================================
+
+const selectSong = async (req, res) => {
+
+    try {
+
+        const singer = await loadSinger(cleanText(req.body?.singer_id));
+        const songId = cleanText(req.body?.song_id);
+
+        if (!songId) throw httpError(400, "song_id is required.");
+
+        // "male_duet" = join another man's male duet
+        const kind = cleanText(req.body?.kind) === "male_duet" ? "male_duet" : "duet";
+
+        if (kind === "male_duet" && singer.gender !== "male") {
+            throw httpError(400, MESSAGES.maleOnly);
+        }
+
+        const event = await loadEvent();
+
+        if (!event) throw httpError(409, "There's no active event right now.");
+
+        const state = await loadEventState(event.id);
+
+        if (state.picksBySinger.has(singer.id)) {
+            throw httpError(409, MESSAGES.locked);
+        }
+
+        const { copy, row } = await reservePoolSong({ singer, event, state, songId, kind });
 
         return res.status(201).json({
             success: true,
@@ -605,11 +638,6 @@ const selectSong = async (req, res) => {
 
     }
     catch (error) {
-
-        // Didn't get the song - don't leave the unused copy behind
-        if (copyId) {
-            await supabase.from("songs").delete().eq("id", copyId);
-        }
 
         if (!error.status) console.error("SONG POOL - SELECT:", error);
 
@@ -1118,6 +1146,11 @@ const decideRequest = async (req, res) => {
 
 module.exports = {
     POOL_LIMIT,
+    TOTAL_SONGS,
+    loadEvent,
+    loadSinger,
+    loadEventState,
+    reservePoolSong,
     getAvailableSongs,
     selectSong,
     releaseSong,

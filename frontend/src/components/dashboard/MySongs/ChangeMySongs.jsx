@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
 import SongPicker from "./SongPicker";
+import AvailableSongs from "./AvailableSongs";
 import {
     getChangeableSongs,
     changeMySong,
+    changeMySongToPoolSong,
     setMyPreferredSongs
 } from "../../../services/songChangeService";
+import { getAvailableSongs } from "../../../services/songPoolService";
 
 // ==========================================================
 // MY SONGS AFTER PAYMENT
@@ -16,6 +19,12 @@ import {
 // the same section (duet / male duet / solo) and the team sees
 // the change in the change log. A paired song - or one waiting
 // for the team's approval - can only be changed by the team.
+//
+// A duet (or male duet) can be changed to a song another singer
+// picked - the same Available Songs list as the first selection,
+// shown first - or to a newly typed song. Picking from the list
+// is encouraged: those songs already have a partner waiting, so
+// they're far more likely to end up paired.
 //
 // onActiveChange(true) tells My Songs to hide its normal song
 // picker while this list is shown.
@@ -33,6 +42,12 @@ function ChangeMySongs({ singerId, onActiveChange }) {
     const [editingId, setEditingId] = useState(null);
     const [notice, setNotice] = useState(null);
     const [starSaving, setStarSaving] = useState(false);
+
+    // "pool" = pick from other singers' songs, "type" = type a new one
+    const [changeMode, setChangeMode] = useState("pool");
+    const [pool, setPool] = useState(null);
+    const [poolError, setPoolError] = useState("");
+    const [poolBusyId, setPoolBusyId] = useState(null);
 
     const apply = useCallback(result => {
         setData(result);
@@ -61,6 +76,42 @@ function ChangeMySongs({ singerId, onActiveChange }) {
 
     const load = () =>
         getChangeableSongs(singerId).then(apply).catch(failed);
+
+    const loadPool = () =>
+        getAvailableSongs(singerId)
+            .then(result => { setPool(result); setPoolError(""); })
+            .catch(error => setPoolError(error.message || "Unable to load other singers' songs."));
+
+    const startEditing = song => {
+        setNotice(null);
+        if (editingId === song.song_id) {
+            setEditingId(null);
+            return;
+        }
+        setEditingId(song.song_id);
+        // Solos aren't in Available Songs - straight to typing
+        setChangeMode(song.kind === "solo" ? "type" : "pool");
+        if (song.kind !== "solo") loadPool();
+    };
+
+    const handlePoolChange = async (song, poolSong) => {
+        if (poolBusyId) return;
+        setPoolBusyId(poolSong.song_id);
+        setPoolError("");
+        try {
+            const result = await changeMySongToPoolSong(singerId, song.song_id, poolSong.song_id);
+            setEditingId(null);
+            setNotice({ type: "success", text: result.message });
+            await load();
+        }
+        catch (error) {
+            setPoolError(error.message || "Unable to change to this song.");
+            loadPool();
+        }
+        finally {
+            setPoolBusyId(null);
+        }
+    };
 
     if (!data?.can_change || !data.songs?.length) return null;
 
@@ -140,7 +191,7 @@ function ChangeMySongs({ singerId, onActiveChange }) {
                     : "⏳ Payment awaiting confirmation."}
                 {" "}
                 {unpairedCount > 0
-                    ? "You can still change a song that isn't paired yet - tap Change next to it. Paired songs can only be changed by the Beats Infinity team."
+                    ? "You can still change a song that isn't paired yet - tap Change next to it and pick one of the songs other singers chose (best chance of getting paired) or type a new one. Paired songs can only be changed by the Beats Infinity team."
                     : "All your songs are paired or waiting for the team's approval - please contact the organisers to change any of them."}
             </p>
 
@@ -213,10 +264,7 @@ function ChangeMySongs({ singerId, onActiveChange }) {
                                             <button
                                                 type="button"
                                                 className="song-row-action"
-                                                onClick={() => {
-                                                    setNotice(null);
-                                                    setEditingId(current => current === song.song_id ? null : song.song_id);
-                                                }}
+                                                onClick={() => startEditing(song)}
                                             >
                                                 {editingId === song.song_id ? "Cancel" : "Change"}
                                             </button>
@@ -224,7 +272,60 @@ function ChangeMySongs({ singerId, onActiveChange }) {
 
                                     </div>
 
-                                    {editingId === song.song_id && (
+                                    {editingId === song.song_id && song.kind !== "solo" && (
+                                        <div className="change-song-modes" role="tablist" aria-label="How to change this song">
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={changeMode === "pool"}
+                                                className={`change-song-mode${changeMode === "pool" ? " is-on" : ""}`}
+                                                onClick={() => setChangeMode("pool")}
+                                            >
+                                                🎤 Pick from other singers' songs
+                                                <span className="change-song-mode-tag">Best chance to pair</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={changeMode === "type"}
+                                                className={`change-song-mode${changeMode === "type" ? " is-on" : ""}`}
+                                                onClick={() => setChangeMode("type")}
+                                            >
+                                                ✍️ Type a new song
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {editingId === song.song_id && song.kind !== "solo" && changeMode === "pool" && (
+                                        <div className="song-search-section">
+                                            {poolError && (
+                                                <div className="songs-status-banner error">{poolError}</div>
+                                            )}
+                                            {!pool ? (
+                                                !poolError && <p className="song-search-hint">Loading other singers' songs…</p>
+                                            ) : (
+                                                <AvailableSongs
+                                                    variant={song.kind === "male_duet" ? "male_duet" : "duet"}
+                                                    replacing={song.title}
+                                                    songs={(song.kind === "male_duet" ? pool.male_duets : pool.songs) || []}
+                                                    fromGender={pool.from_gender}
+                                                    limit={pool.limit}
+                                                    used={pool.used}
+                                                    duetsFull={false}
+                                                    myTitles={new Set(
+                                                        data.songs
+                                                            .filter(item => item.song_id !== song.song_id)
+                                                            .map(item => String(item.title || "").trim().toLowerCase())
+                                                    )}
+                                                    busySongId={poolBusyId}
+                                                    rejected={[]}
+                                                    onSelect={poolSong => handlePoolChange(song, poolSong)}
+                                                />
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {editingId === song.song_id && (song.kind === "solo" || changeMode === "type") && (
                                         <div className="song-search-section">
                                             <p className="song-search-hint">
                                                 Type the new song to replace <b>{song.title}</b>. It takes its place

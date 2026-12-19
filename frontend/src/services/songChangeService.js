@@ -39,3 +39,13 @@ export const setMyPreferredSongs = (singerId, songIds) =>
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ singer_id: singerId, song_ids: songIds })
     }).then(handleResponse);
+
+// Change an unpaired song to one another singer picked (Available
+// Songs) - it becomes a Pending pairing for the team to approve.
+// { message, song }
+export const changeMySongToPoolSong = (singerId, oldSongId, poolSongId) =>
+    fetch(URL, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ singer_id: singerId, old_song_id: oldSongId, pool_song_id: poolSongId })
+    }).then(handleResponse);

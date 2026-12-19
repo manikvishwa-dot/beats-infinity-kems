@@ -11,6 +11,11 @@
 //     Swaps one song for a new one, in the same section. Takes
 //     effect straight away and is written to the change log.
 //
+//     { singer_id, old_song_id, pool_song_id } instead takes a
+//     song another singer picked (Available Songs), with every
+//     pool rule - it becomes a Pending pairing for the team to
+//     approve, just like at the first song selection.
+//
 // RULE: once a song is paired - or a pairing on it is waiting
 // for the team's approval - only an admin can change it. An
 // approved solo is locked the same way.
@@ -22,7 +27,13 @@
 const { supabase } = require("../../config/supabase");
 const { getActiveEventId } = require("../../utils/activeEvent");
 const { songKey } = require("../../utils/songMatch");
-const { findCatalogueConflicts } = require("./songPoolController");
+const {
+    findCatalogueConflicts,
+    loadEvent,
+    loadSinger: loadPoolSinger,
+    loadEventState,
+    reservePoolSong
+} = require("./songPoolController");
 
 const ACTIVE = ["Pending", "Approved"];
 const MAX_TEXT = 200;
@@ -215,6 +226,7 @@ const getMySongs = async (req, res) => {
 const changeMySong = async (req, res) => {
 
     let newSongId = null;
+    let poolPairingId = null;
 
     try {
 
@@ -223,9 +235,12 @@ const changeMySong = async (req, res) => {
         const title = cleanText(req.body?.title).slice(0, MAX_TEXT);
         const movie = cleanText(req.body?.movie).slice(0, MAX_TEXT);
 
+        // Another singer's song from Available Songs, instead of a typed one
+        const poolSongId = cleanText(req.body?.pool_song_id);
+
         if (!oldSongId) throw httpError(400, "old_song_id is required.");
-        if (!title) throw httpError(400, "Enter the new song's name.");
-        if (!movie) throw httpError(400, "Enter the movie name.");
+        if (!poolSongId && !title) throw httpError(400, "Enter the new song's name.");
+        if (!poolSongId && !movie) throw httpError(400, "Enter the movie name.");
 
         const { singer, eventId, payment, songs } = await loadSongs(singerId);
 
@@ -246,53 +261,91 @@ const changeMySong = async (req, res) => {
             throw httpError(409, `${why} - only the Beats Infinity team can change it now. Please contact the organisers.`);
         }
 
-        const newKey = keyOf({ title, movie });
+        let newSong;
 
-        if (songs.some(song => song.song_id !== oldSongId && keyOf(song) === newKey)) {
-            throw httpError(409, "This song is already in your list.");
+        if (poolSongId) {
+
+            if (current.kind === "solo") {
+                throw httpError(400, "Solos aren't in Available Songs - type the new solo instead.");
+            }
+
+            const event = await loadEvent(eventId);
+            if (!event) throw httpError(409, "There's no active event right now.");
+
+            const poolSinger = await loadPoolSinger(singer.id);
+
+            if (current.kind === "male_duet" && poolSinger.gender !== "male") {
+                throw httpError(400, "Male duets are only for male singers.");
+            }
+
+            const state = await loadEventState(eventId);
+
+            const { copy, row } = await reservePoolSong({
+                singer: poolSinger,
+                event,
+                state,
+                songId: poolSongId,
+                kind: current.kind,
+                myTitles: songs.filter(song => song.song_id !== oldSongId).map(song => song.title)
+            });
+
+            newSong = copy;
+            newSongId = copy.id;
+            poolPairingId = row?.id || null;
+
         }
+        else {
 
-        if (keyOf(current) === newKey) {
-            throw httpError(409, "That's the same song - enter a different one.");
+            const newKey = keyOf({ title, movie });
+
+            if (songs.some(song => song.song_id !== oldSongId && keyOf(song) === newKey)) {
+                throw httpError(409, "This song is already in your list.");
+            }
+
+            if (keyOf(current) === newKey) {
+                throw httpError(409, "That's the same song - enter a different one.");
+            }
+
+            // No-duplicates rule (events where it's on)
+            const conflicts = await findCatalogueConflicts(eventId, singer.id, [{ title, movie }]);
+
+            if (conflicts.length > 0) {
+                const first = conflicts[0];
+                throw httpError(409,
+                    `A similar song already exists in the catalogue: "${first.matched_title}"` +
+                    `${first.matched_movie ? ` (${first.matched_movie})` : ""}. Please choose a different song.`
+                );
+            }
+
+            // ---- the new song ----
+            const { data: typedSong, error: songError } = await supabase
+                .from("songs")
+                .insert({
+                    title,
+                    movie,
+                    album: movie,
+                    music_director: null,
+                    language: "Tamil",
+                    thumbnail: "",
+                    provider: "Singer change",
+                    karaoke_available: true,
+                    difficulty: "Medium",
+                    male_singers: [],
+                    female_singers: [],
+                    theme_tags: [],
+                    is_duet: current.kind !== "solo",
+                    song_type: current.kind === "solo" ? "Solo" : "Duet",
+                    event_id: eventId
+                })
+                .select("id,title,movie")
+                .single();
+
+            if (songError) throw songError;
+
+            newSong = typedSong;
+            newSongId = newSong.id;
+
         }
-
-        // No-duplicates rule (events where it's on)
-        const conflicts = await findCatalogueConflicts(eventId, singer.id, [{ title, movie }]);
-
-        if (conflicts.length > 0) {
-            const first = conflicts[0];
-            throw httpError(409,
-                `A similar song already exists in the catalogue: "${first.matched_title}"` +
-                `${first.matched_movie ? ` (${first.matched_movie})` : ""}. Please choose a different song.`
-            );
-        }
-
-        // ---- the new song ----
-        const { data: newSong, error: songError } = await supabase
-            .from("songs")
-            .insert({
-                title,
-                movie,
-                album: movie,
-                music_director: null,
-                language: "Tamil",
-                thumbnail: "",
-                provider: "Singer change",
-                karaoke_available: true,
-                difficulty: "Medium",
-                male_singers: [],
-                female_singers: [],
-                theme_tags: [],
-                is_duet: current.kind !== "solo",
-                song_type: current.kind === "solo" ? "Solo" : "Duet",
-                event_id: eventId
-            })
-            .select("id,title,movie")
-            .single();
-
-        if (songError) throw songError;
-
-        newSongId = newSong.id;
 
         // ---- the payment: same place, same section ----
         const swap = list => idsOf(list).map(id => (id === oldSongId ? String(newSong.id) : id));
@@ -320,6 +373,7 @@ const changeMySong = async (req, res) => {
         if (!saved) throw httpError(409, "Your payment was just updated by the team - please reload and try again.");
 
         newSongId = null; // in use now - keep it
+        poolPairingId = null;
 
         // Paid duets also have a song request - move it along
         if (current.kind === "duet" && payment.status === "Paid") {
@@ -351,7 +405,8 @@ const changeMySong = async (req, res) => {
                     section: SECTION_LABEL[current.kind],
                     song: newSong.title,
                     movie: newSong.movie || "",
-                    song_changed: true
+                    song_changed: true,
+                    ...(poolSongId ? { from_available_songs: true } : {})
                 },
                 song_id: newSong.id,
                 changed_by: null,
@@ -362,14 +417,20 @@ const changeMySong = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: `Changed "${current.title}" to "${newSong.title}".`,
-            song: { song_id: newSong.id, kind: current.kind, title: newSong.title, movie: newSong.movie || "", locked: false, reason: null }
+            message: poolSongId
+                ? `Changed "${current.title}" to "${newSong.title}" - the team will confirm your pairing.`
+                : `Changed "${current.title}" to "${newSong.title}".`,
+            song: poolSongId
+                ? { song_id: newSong.id, kind: current.kind, title: newSong.title, movie: newSong.movie || "", locked: true, reason: "Waiting for team approval" }
+                : { song_id: newSong.id, kind: current.kind, title: newSong.title, movie: newSong.movie || "", locked: false, reason: null }
         });
 
     }
     catch (error) {
 
         // The new song never made it onto the payment - remove it
+        // (and its pool pairing first, which points at it)
+        if (poolPairingId) await supabase.from("pairings").delete().eq("id", poolPairingId);
         if (newSongId) await supabase.from("songs").delete().eq("id", newSongId);
 
         if (!error.status) console.error("SONG CHANGES - CHANGE:", error);

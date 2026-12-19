@@ -19,8 +19,13 @@ const normalize = value => String(value || "").trim().toLowerCase();
 
 // variant "male_duet" = other men's male duets a man can join -
 // no 3-song limit there, only the 6 songs in all
+//
+// replacing = the title of the song being changed after payment
+// (ChangeMySongs) - the list then offers each song as its
+// replacement instead of as an extra song
 function AvailableSongs({
     variant = "duet",
+    replacing = null,
     songs,
     fromGender,
     limit,
@@ -58,7 +63,9 @@ function AvailableSongs({
     const fromLabel = fromGender === "male" ? "male" : "female";
 
     const blockedReason = limitReached
-        ? `You've picked ${limit} songs from this list - type the rest of your duets below.`
+        ? replacing
+            ? `You've already picked ${limit} songs from this list - choose "Type a new song" instead.`
+            : `You've picked ${limit} songs from this list - type the rest of your duets below.`
         : duetsFull
             ? "You already have all 6 songs."
             : "";
@@ -67,7 +74,14 @@ function AvailableSongs({
 
         <div className="available-songs">
 
-            {isMaleDuets ? (
+            {replacing ? (
+                <p className="song-search-hint">
+                    {isMaleDuets
+                        ? <>Swap <b>{replacing}</b> for a male duet another man picked - you'll sing it together.</>
+                        : <>Swap <b>{replacing}</b> for a song a {fromLabel} singer picked - you'll sing it together{limit ? ` (up to ${limit} from this list, ${Math.max(limit - used, 0)} left)` : ""}.</>}
+                    {" "}Songs from this list are much more likely to get paired. Names stay private; the team approves every pairing.
+                </p>
+            ) : isMaleDuets ? (
                 <>
                     <div className="my-songs-panel-header">
                         <h2>Male Duets to Join</h2>
@@ -113,8 +127,9 @@ function AvailableSongs({
             {songs.length === 0 ? (
 
                 <div className="no-songs-compact">
-                    No songs here yet. Other singers' songs appear once they tap Proceed to Payment -
-                    check back later, or type your songs below.
+                    {replacing
+                        ? "No songs from other singers to pick right now - check back later, or choose \"Type a new song\"."
+                        : "No songs here yet. Other singers' songs appear once they tap Proceed to Payment - check back later, or type your songs below."}
                 </div>
 
             ) : (
@@ -167,7 +182,11 @@ function AvailableSongs({
                                             onClick={() => onSelect(song)}
                                             disabled={Boolean(blockedReason) || Boolean(busySongId)}
                                         >
-                                            {busy ? "Selecting…" : isMaleDuets ? "Join This Duet" : "Select This Song"}
+                                            {busy
+                                                ? "Selecting…"
+                                                : replacing
+                                                    ? "Change to this song"
+                                                    : isMaleDuets ? "Join This Duet" : "Select This Song"}
                                         </button>
                                     </li>
                                 );
