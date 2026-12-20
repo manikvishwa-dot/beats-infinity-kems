@@ -91,7 +91,11 @@ const selectionLabel = (selection) => {
         soloOf(selection) ? "1 solo" : ""
     ].filter(Boolean).join(" + ") || `${SONG_COUNT} songs`;
 };
-const POLL_INTERVAL = 5000;
+// While a payment is Pending, check for "Paid" every 15 seconds -
+// only while the page is on screen (a tab left open in the
+// background doesn't keep calling the server), and once more as
+// soon as it comes back on screen.
+const POLL_INTERVAL = 15000;
 const PENDING_SELECTION_KEY =
     "beatsInfinityPendingSongSelection";
 
@@ -299,13 +303,20 @@ const SingerPayment = () => {
 
         const timer = setInterval(
             () => {
-                loadPaymentStatus(false);
+                if (!document.hidden) loadPaymentStatus(false);
             },
             POLL_INTERVAL
         );
 
+        const onVisible = () => {
+            if (!document.hidden) loadPaymentStatus(false);
+        };
+
+        document.addEventListener("visibilitychange", onVisible);
+
         return () => {
             clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
         };
     }, [
         singerId,
