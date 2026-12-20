@@ -7,7 +7,7 @@ const { songKey, findBestMatch, isBlocking } = require("../../utils/songMatch");
 // ==========================================================
 //
 // While choosing their 6 duets, a singer may take up to
-// POOL_LIMIT of them from the pool: duets that singers of the
+// poolLimitFor(singer) of them from the pool (women 5, men 3): duets that singers of the
 // OPPOSITE gender picked for the active event. Taking one makes
 // a Pending pairing at once (an admin approves or rejects it),
 // and gives the taker their own copy of the song, which becomes
@@ -21,7 +21,14 @@ const { songKey, findBestMatch, isBlocking } = require("../../utils/songMatch");
 // is never changed.
 // ==========================================================
 
-const POOL_LIMIT = 3;          // women's / men's duets taken from others
+// How many of their duets a singer may take from others (male
+// duet joins don't count toward it, only toward the 6 in all)
+const POOL_LIMIT_FEMALE = 5;
+const POOL_LIMIT_MALE = 3;
+const POOL_LIMIT = POOL_LIMIT_MALE; // kept for older callers
+
+const poolLimitFor = singer =>
+    String(singer?.gender || "").trim().toLowerCase() === "female" ? POOL_LIMIT_FEMALE : POOL_LIMIT_MALE;
 const TOTAL_SONGS = 6;         // every song a singer has, all kinds
 const ACTIVE = ["Pending", "Approved"];
 
@@ -31,7 +38,7 @@ const MESSAGES = {
     gone: "This song is no longer available.",
     similar: "A similar song already exists in the catalogue.",
     cancelled: "Pairing cancelled successfully.",
-    limit: `You can pick up to ${POOL_LIMIT} songs from Available Songs for Pairing.`,
+    limit: count => `You can pick up to ${count} songs from Available Songs for Pairing.`,
     sameSinger: "Please select a different song - you have already chosen 1 song from this singer.",
     maleOnly: "Male duets are only for male singers.",
     full: `You already have ${TOTAL_SONGS} songs.`,
@@ -381,7 +388,7 @@ const getAvailableSongs = async (req, res) => {
 
         if (!event) {
             return res.status(200).json({
-                success: true, songs: [], my_requests: [], limit: POOL_LIMIT, used: 0,
+                success: true, songs: [], my_requests: [], limit: poolLimitFor(singer), used: 0,
                 locked: false, message: "There's no active event right now."
             });
         }
@@ -419,7 +426,7 @@ const getAvailableSongs = async (req, res) => {
             songs,
             male_duets: maleDuets,
             my_requests: mine,
-            limit: POOL_LIMIT,
+            limit: poolLimitFor(singer),
             used,
             male_duet_used: activeMine.length - used,
             locked: Boolean(myPicks),
@@ -515,8 +522,10 @@ const reservePoolSong = async ({ singer, event, state, songId, kind, myTitles = 
 
     if (mine.length >= TOTAL_SONGS) throw httpError(409, MESSAGES.full);
 
-    if (kind === "duet" && mine.length - myJoins >= POOL_LIMIT) {
-        throw httpError(409, MESSAGES.limit);
+    const myLimit = poolLimitFor(singer);
+
+    if (kind === "duet" && mine.length - myJoins >= myLimit) {
+        throw httpError(409, MESSAGES.limit(myLimit));
     }
 
     // The taker's own copy - becomes one of their 6 duets
@@ -563,15 +572,16 @@ const reservePoolSong = async ({ singer, event, state, songId, kind, myTitles = 
                 p_female: !isJoin && singerIsMale ? entry.ownerId : singer.id,
                 p_event: event.id,
                 // The database counts every pick: joins may go up to the
-                // 6 in all, other picks up to 3 plus the joins already made
-                p_limit: isJoin ? TOTAL_SONGS : POOL_LIMIT + myJoins
+                // 6 in all, other picks up to the singer's limit (women 5,
+                // men 3) plus the joins already made
+                p_limit: isJoin ? TOTAL_SONGS : myLimit + myJoins
             }
         );
 
         if (pairingError) {
             const text = pairingError.message || "";
             if (/SONG_TAKEN|duplicate key|pairings_one_active_pool_request/i.test(text)) throw httpError(409, MESSAGES.taken);
-            if (/LIMIT_REACHED/.test(text)) throw httpError(409, isJoin ? MESSAGES.full : MESSAGES.limit);
+            if (/LIMIT_REACHED/.test(text)) throw httpError(409, isJoin ? MESSAGES.full : MESSAGES.limit(myLimit));
             if (/SELF_PAIR/.test(text)) throw httpError(409, MESSAGES.gone);
             if (/request_song_pairing/i.test(text) && /function|exist|find/i.test(text)) {
                 throw httpError(503, "Available Songs needs a one-time database update - run backend/migrations/2026-12-08_song_pool.sql in Supabase.");
@@ -993,6 +1003,7 @@ const getPoolOverview = async (req, res) => {
                     payment_status: picksBySinger.get(id)?.status || "Not paid yet",
                     songs_picked: picksBySinger.get(id)?.duetIds.length || 0,
                     pool_picks: 0,
+                    pool_limit: poolLimitFor(singerMap.get(id)),
                     awaiting: 0,
                     paired: 0
                 });
@@ -1037,6 +1048,8 @@ const getPoolOverview = async (req, res) => {
             success: true,
             event: { id: event.id, name: event.name, unique_song_rule: event.uniqueSongRule },
             limit: POOL_LIMIT,
+            limit_female: POOL_LIMIT_FEMALE,
+            limit_male: POOL_LIMIT_MALE,
             totals: {
                 male_songs: maleSongs,
                 female_songs: femaleSongs,
@@ -1146,6 +1159,9 @@ const decideRequest = async (req, res) => {
 
 module.exports = {
     POOL_LIMIT,
+    POOL_LIMIT_FEMALE,
+    POOL_LIMIT_MALE,
+    poolLimitFor,
     TOTAL_SONGS,
     loadEvent,
     loadSinger,

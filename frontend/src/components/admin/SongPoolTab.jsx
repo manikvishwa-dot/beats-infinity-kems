@@ -8,7 +8,7 @@ import "./SongPoolTab.css";
 // ==========================================================
 // SONG PAIRING MANAGEMENT - Available Songs for Pairing
 //
-// Singers take up to 3 of their 6 duets from songs the opposite
+// Singers take up to 5 (women) / 3 (men) of their 6 duets from songs the opposite
 // gender picked. Each take is a Pending pairing: approve it (it
 // joins the Final List) or reject it (the song goes back into
 // the pool). Approved ones can be cancelled the same way.
@@ -184,7 +184,7 @@ function SongPoolTab({ eventId, onChanged, onAwaitingChange }) {
                 <div>
                     <h2>Song Pairing - {data.event.name}</h2>
                     <p className="pairing-section-hint">
-                        Singers can take up to {data.limit} of their 6 duets from songs the opposite gender picked
+                        Singers can take some of their 6 duets from songs the opposite gender picked - up to {data.limit_female ?? data.limit} for women and {data.limit_male ?? data.limit} for men
                         (they never see who). Approve to pair them - it joins the Final List. Reject or cancel to
                         put the song back on the list.
                         {" "}No-duplicates rule for this event: <b>{data.event.unique_song_rule ? "On" : "Off (starts next event)"}</b>.
@@ -283,7 +283,7 @@ function SongPoolTab({ eventId, onChanged, onAwaitingChange }) {
                                         <td>{row.gender}</td>
                                         <td>{row.payment_status}</td>
                                         <td>{row.songs_picked}</td>
-                                        <td>{row.pool_picks}/{data.limit}</td>
+                                        <td>{row.pool_picks}/{row.pool_limit ?? data.limit}</td>
                                         <td>{row.awaiting}</td>
                                         <td>{row.paired}</td>
                                     </tr>
