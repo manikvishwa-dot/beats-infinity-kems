@@ -9,6 +9,11 @@ import theme from "./theme/theme";
 import "./index.css";
 
 import startPwaAutoUpdate from "./pwaUpdate";
+import { API_BASE_URL } from "./config/api";
+import { installApiFetchGuard } from "./services/apiFetchGuard";
+
+// Retry logins and show clear messages when the backend is unreachable
+installApiFetchGuard(API_BASE_URL);
 
 // Refresh to the newest version after a deploy (see pwaUpdate.js)
 startPwaAutoUpdate();
