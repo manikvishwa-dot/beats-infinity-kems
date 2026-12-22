@@ -42,6 +42,14 @@ const STATUS_META = {
     }
 };
 
+// Shown above the paired songs while singers are still adding songs.
+// It disappears by itself once the final-pairing date is over (India
+// time) - for the next event, change both the date and the text.
+const FINAL_PAIRING_NOTICE = {
+    text: "Due to ongoing song selection by other singers, this pairing may change and final pairing will be displayed by 4th January 2027.",
+    showUntil: new Date("2027-01-05T00:00:00+05:30")
+};
+
 // Payment badge in the card header
 const PAYMENT_META = {
     Paid: {
@@ -219,6 +227,13 @@ function PairingStatus({ singerId }) {
                     <span className={`payment-pill ${PAYMENT_META[paymentStatus].className}`}>
                         {PAYMENT_META[paymentStatus].icon} {PAYMENT_META[paymentStatus].label}
                     </span>
+                </p>
+            )}
+
+            {paired.length > 0 && new Date() < FINAL_PAIRING_NOTICE.showUntil && (
+                <p className="song-list-notice" role="note">
+                    <span aria-hidden="true">📢</span>
+                    {FINAL_PAIRING_NOTICE.text}
                 </p>
             )}
 
