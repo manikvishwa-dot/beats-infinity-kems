@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { decideSongPoolRequest, getSongPoolOverview } from "../../services/songPoolService";
 import DownloadExcelButton from "./DownloadExcelButton";
+import PreferredStar from "./PreferredStar";
 import { fileSlug, songPoolSheets } from "../../utils/adminExports";
 
 import "./SongCountTab.css";
@@ -231,8 +232,8 @@ function SongPoolTab({ eventId, onChanged, onAwaitingChange }) {
                                 <strong>{row.title}</strong>
                                 {row.movie && <small className="songpool-movie">{row.movie}</small>}
                             </td>
-                            <td>{row.requested_by}</td>
-                            <td>{row.song_owner}</td>
+                            <td>{row.requested_by}<PreferredStar show={row.requester_preferred} name={row.requested_by} /></td>
+                            <td>{row.song_owner}<PreferredStar show={row.owner_preferred} name={row.song_owner} /></td>
                             <td>
                                 <span className={`songpool-pay ${row.requester_payment === "Paid" ? "paid" : ""}`}>
                                     {row.requester_payment}
@@ -342,14 +343,14 @@ function SongPoolTab({ eventId, onChanged, onAwaitingChange }) {
                                 {sorted.songs.filter(row => matches(row.title, row.movie, row.singer_name, row.partner_name)).map(row => (
                                     <tr key={row.song_id}>
                                         <td><strong>{row.title}</strong>{row.movie && <small className="songpool-movie">{row.movie}</small>}</td>
-                                        <td>{row.singer_name} <small className="songpool-movie">{row.gender}</small></td>
+                                        <td>{row.singer_name}<PreferredStar show={row.preferred} name={row.singer_name} /> <small className="songpool-movie">{row.gender}</small></td>
                                         <td>{row.payment_status}</td>
                                         <td>
                                             <span className={`pairing-status-pill ${row.status === "Available" ? "potential" : row.status === "Awaiting approval" ? "potential" : "approved"}`}>
                                                 {row.status}
                                             </span>
                                         </td>
-                                        <td>{row.partner_name || "—"}</td>
+                                        <td>{row.partner_name || "—"}<PreferredStar show={row.partner_preferred} name={row.partner_name} /></td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -439,8 +440,8 @@ function SongPoolTab({ eventId, onChanged, onAwaitingChange }) {
                                     <tr key={row.id}>
                                         <td>{formatDate(row.requested_at)}</td>
                                         <td>{row.title}</td>
-                                        <td>{row.requested_by}</td>
-                                        <td>{row.song_owner}</td>
+                                        <td>{row.requested_by}<PreferredStar show={row.requester_preferred} name={row.requested_by} /></td>
+                                        <td>{row.song_owner}<PreferredStar show={row.owner_preferred} name={row.song_owner} /></td>
                                         <td><span className={`pairing-status-pill ${STATUS_CLASS[row.status] || ""}`}>{row.status}</span></td>
                                         <td>{row.decided_by ? `${row.decided_by} · ${formatDate(row.decided_at)}` : "—"}</td>
                                     </tr>

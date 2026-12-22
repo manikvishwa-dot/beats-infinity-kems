@@ -513,15 +513,6 @@
 }
 
 
-/* ★ a singer's preferred song (up to 2 per singer) */
-.pairing-preferred-star {
-    margin-left: 6px;
-    color: #ffc83d;
-    font-size: 14px;
-    letter-spacing: 1px;
-    cursor: help;
-}
-
 .pairing-download-row {
     display: flex;
     justify-content: flex-end;

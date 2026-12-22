@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { getFinalPairingList } from "../../services/adminDashboardService";
 import { exportToExcel } from "../../utils/excel";
+import PreferredStar from "./PreferredStar";
 
 import "./EventSongList.css";
 
@@ -74,6 +75,13 @@ function EventSongList({ eventIds }) {
                 song: row.song_title,
                 movie: row.movie,
                 singers: people.map(person => person?.singer_name || "?").join(" & "),
+                people: [
+                    { id: row.male_singer_id, starred: row.male_preferred },
+                    { id: row.female_singer_id, starred: row.female_preferred }
+                ].filter(person => person.id).map(person => ({
+                    ...person,
+                    name: byId.get(person.id)?.singer_name || "?"
+                })),
                 type: people.length < 2 ? "Solo" : sameGender ? "Together" : "Duet",
                 event: result.event_name
             };
@@ -172,7 +180,15 @@ function EventSongList({ eventIds }) {
                                 <td className="num">{index + 1}</td>
                                 <td className="song">{row.song}</td>
                                 <td className="movie">{row.movie || "—"}</td>
-                                <td>{row.singers}</td>
+                                <td>
+                                    {row.people.map((person, place) => (
+                                        <span key={person.id}>
+                                            {place > 0 && " & "}
+                                            {person.name}
+                                            <PreferredStar show={person.starred} name={person.name} />
+                                        </span>
+                                    ))}
+                                </td>
                                 <td><span className={`event-songs-type ${row.type.toLowerCase()}`}>{row.type}</span></td>
                                 {many && <td className="movie">{row.event}</td>}
                             </tr>

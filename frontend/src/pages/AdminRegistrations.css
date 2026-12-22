@@ -147,18 +147,21 @@
 
 }
 
-/* Song is in an approved pairing (Final List) */
+/* Song is in an approved pairing (Final List) - a quiet green tint */
 
-.singer-table td.song-cell-paired,
+.singer-table td.song-cell-paired {
+
+    background: rgba(144,238,144,0.07);
+
+    color: #A6E3AE;
+
+}
+
 .singer-table td.song-cell-paired:hover {
 
-    background: #90EE90;
+    background: rgba(144,238,144,0.13);
 
-    color: #0b2e12;
-
-    font-weight: 600;
-
-    box-shadow: inset 0 0 0 3px #161616;
+    outline-color: rgba(144,238,144,0.3);
 
 }
 
@@ -168,25 +171,33 @@
 
     align-items: center;
 
+    flex-wrap: wrap;
+
     gap: 8px;
 
     margin: 0 0 16px;
 
-    color: #bdbdbd;
+    color: #9a9a9a;
 
     font-size: 13px;
 
 }
 
-.paired-legend span {
+.paired-legend-song {
 
-    width: 16px;
+    padding: 2px 9px;
 
-    height: 16px;
+    border-radius: 6px;
 
-    border-radius: 4px;
+    background: rgba(144,238,144,0.07);
 
-    background: #90EE90;
+    color: #A6E3AE;
+
+}
+
+.paired-legend-star {
+
+    margin-left: 10px;
 
 }
 

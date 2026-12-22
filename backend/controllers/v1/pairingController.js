@@ -1,4 +1,5 @@
 const { supabase } = require("../../config/supabase");
+const { loadPreferredCheck } = require("../../utils/preferredSongs");
 const { getActiveEventId } = require("../../utils/activeEvent");
 
 // ==========================================================
@@ -710,9 +711,20 @@ const getSuggestions = async (req, res) => {
         });
 
 
+        const isPreferred = await loadPreferredCheck((decided || []).map(row => row.event_id));
+
+        const starredBy = (row, singerId) =>
+            isPreferred(row.event_id, singerId, { ...reportSongMap.get(row.song_id), song_id: row.song_id });
+
         const existingPairings =
             (decided || []).map(
                 row => ({
+
+                    male_preferred:
+                        starredBy(row, row.male_singer_id),
+
+                    female_preferred:
+                        starredBy(row, row.female_singer_id),
 
                     id:
                         row.id,

@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { getFinalPairingList } from "../../services/adminDashboardService";
 import { exportToExcel } from "../../utils/excel";
+import PreferredStar from "./PreferredStar";
 
 import "./SongCountTab.css";
 
@@ -153,6 +154,7 @@ function SongCountTab({ eventId }) {
                     title: row.song_title,
                     movie: row.movie,
                     completed: Boolean(row.completed),
+                    preferred: Boolean(id === row.male_singer_id ? row.male_preferred : row.female_preferred),
                     partner: partnerId ? nameById.get(partnerId) || "Unknown" : ""
                 });
             });
@@ -321,7 +323,10 @@ function SongCountTab({ eventId }) {
                                                         <ol className="songcount-songs">
                                                             {item.songs.map((song, songIndex) => (
                                                                 <li key={`${song.title}-${songIndex}`} className={song.completed ? "is-sung" : ""}>
-                                                                    <span>{song.title || "(no title)"}</span>
+                                                                    <span>
+                                                                        {song.title || "(no title)"}
+                                                                        <PreferredStar show={song.preferred} name={item.name} />
+                                                                    </span>
                                                                     {song.movie && <small>{song.movie}</small>}
                                                                     <i>
                                                                         {song.partner ? `Duet with ${song.partner}` : "Solo"}

@@ -51,6 +51,7 @@ export const songPoolSheets = data => {
         col("movie", "Movie / Album", 28),
         col("requested_by", "Picked By", 24),
         col("song_owner", "Original Singer", 24),
+        col("starred_by", "Preferred (★) By", 30),
         col("requester_payment", "Picker's Payment", 18),
         col("status", "Status", 14),
         col("requested", "Requested", 24),
@@ -60,6 +61,10 @@ export const songPoolSheets = data => {
 
     const withDates = row => ({
         ...row,
+        starred_by: [
+            row.requester_preferred && row.requested_by,
+            row.owner_preferred && row.song_owner
+        ].filter(Boolean).join(", "),
         requested: when(row.requested_at),
         decided: when(row.decided_at)
     });
@@ -83,9 +88,16 @@ export const songPoolSheets = data => {
                 col("gender", "Gender", 12),
                 col("payment_status", "Payment", 16),
                 col("status", "Status", 20),
-                col("partner_name", "Partner", 24)
+                col("partner_name", "Partner", 24),
+                col("starred_by", "Preferred (★) By", 30)
             ],
-            rows: data.songs || []
+            rows: (data.songs || []).map(row => ({
+                ...row,
+                starred_by: [
+                    row.preferred && row.singer_name,
+                    row.partner_preferred && row.partner_name
+                ].filter(Boolean).join(", ")
+            }))
         },
         {
             name: "Singer-wise",

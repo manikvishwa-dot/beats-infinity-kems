@@ -6,6 +6,7 @@ import { registrationSheets } from "../utils/adminExports";
 import EventSelector from "../components/admin/EventSelector";
 import PastDuesAlert from "../components/admin/PastDuesAlert";
 import FreeEntryMenu from "../components/admin/FreeEntryMenu";
+import PreferredStar from "../components/admin/PreferredStar";
 import {
     getSingersOverview,
     previewRegistrationRemoval,
@@ -435,6 +436,7 @@ function AdminRegistrations() {
                                                     }
                                                 >
                                                     {song?.title || "—"}
+                                                    <PreferredStar show={song?.preferred} name={row.singer_name} />
                                                 </td>
                                             );
                                         })}
@@ -538,8 +540,9 @@ function AdminRegistrations() {
                 ) : (
                     <>
                         <p className="paired-legend">
-                            <span aria-hidden="true" />
-                            Approved pairing - hover over the song to see the partner
+                            <span className="paired-legend-song">Song</span>
+                            Paired - hover to see the partner
+                            <span className="paired-legend-star"><PreferredStar show /> Singer's preferred song</span>
                         </p>
 
                         {renderTable("Male Singer", maleSingers)}

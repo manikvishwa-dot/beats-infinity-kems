@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import ExcelToolbar from "./ExcelToolbar";
 import AddSingerDialog from "./AddSingerDialog";
+import PreferredStar from "./PreferredStar";
 import UploadReviewDialog from "./UploadReviewDialog";
 import { analyzeUpload, normalizeName, resolveUpload } from "../../utils/pairingImport";
 import {
@@ -586,11 +587,28 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
         saveQueue([...rest.slice(0, target), ref, ...rest.slice(target)]);
     };
 
+    // ★ as saved - hidden while that singer or the song is being changed
+    const starred = (row, side) => {
+        const saved = savedByRef.get(row.ref);
+        return Boolean(saved?.[`${side}_preferred`]) &&
+            saved[`${side}_singer_id`] === row[`${side}_singer_id`] &&
+            saved.song_title === row.song_title;
+    };
+
     const singersText = row => {
-        const names = [row.male_singer_id, row.female_singer_id]
-            .filter(Boolean)
-            .map(id => nameById.get(id) || "Unknown");
-        return names.length === 1 ? `${names[0]} (Solo)` : names.join(" & ");
+        const people = [
+            { id: row.male_singer_id, starred: row.male_preferred },
+            { id: row.female_singer_id, starred: row.female_preferred }
+        ].filter(person => person.id);
+
+        return people.map((person, place) => (
+            <Fragment key={person.id}>
+                {place > 0 && " & "}
+                {nameById.get(person.id) || "Unknown"}
+                <PreferredStar show={person.starred} name={nameById.get(person.id)} />
+                {people.length === 1 && " (Solo)"}
+            </Fragment>
+        ));
     };
 
     if (loading) {
@@ -658,7 +676,9 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                         <div className="final-queue-info">
                                             <b>{row.song_title}</b>
                                             {row.movie && <small>{row.movie}</small>}
-                                            <span>{singersText(row)}</span>
+                                            <span>
+                                                {singersText(row)}
+                                            </span>
                                         </div>
 
                                         {index === 0 && <span className="final-queue-next">Next</span>}
@@ -835,6 +855,7 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                         })()}
                                     </td>
                                     <td>
+                                        <div className="final-singer">
                                         <SingerSelect
                                             value={row.male_singer_id}
                                             singers={withCurrent(maleSingers, row.male_singer_id, femaleSingers)}
@@ -845,8 +866,11 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                             onChange={value => updateRow(row.key, "male_singer_id", value)}
                                             onAddSinger={() => setAddingSinger({ rowKey: row.key, field: "male_singer_id", gender: "male" })}
                                         />
+                                        <PreferredStar show={starred(row, "male")} name={nameById.get(row.male_singer_id)} />
+                                        </div>
                                     </td>
                                     <td>
+                                        <div className="final-singer">
                                         <SingerSelect
                                             value={row.female_singer_id}
                                             singers={withCurrent(femaleSingers, row.female_singer_id, maleSingers)}
@@ -857,6 +881,8 @@ function FinalPairingList({ eventId, onSaved, onDirtyChange }) {
                                             onChange={value => updateRow(row.key, "female_singer_id", value)}
                                             onAddSinger={() => setAddingSinger({ rowKey: row.key, field: "female_singer_id", gender: "female" })}
                                         />
+                                        <PreferredStar show={starred(row, "female")} name={nameById.get(row.female_singer_id)} />
+                                        </div>
                                     </td>
                                     <td>
                                         <input

@@ -1209,3 +1209,9 @@ select.final-input {
     color: #f0b400;
 
 }
+
+/* singer dropdown + the gold star of a preferred song */
+.final-singer {
+    display: flex;
+    align-items: center;
+}

@@ -182,10 +182,28 @@ const findBestMatch = (song, candidates) => {
 
 const isBlocking = level => level === "exact" || level === "similar";
 
+// Which of a singer's own picks is this (paired) song? By id, else by
+// title and movie. The same title with the movie typed differently
+// still counts - these are all this one singer's songs.
+// song / picks: { song_id, title, movie }
+const findOwnPick = (song, picks) => {
+
+    const byId = picks.find(pick => String(pick.song_id) === String(song.song_id));
+
+    if (byId) return byId;
+    if (!song.title) return null;
+
+    const best = findBestMatch(song, picks.filter(pick => pick.title));
+
+    return best && (isBlocking(best.level) || best.score === 1) ? best.candidate : null;
+
+};
+
 module.exports = {
     songKey,
     similarity,
     compareSongs,
     findBestMatch,
-    isBlocking
+    isBlocking,
+    findOwnPick
 };

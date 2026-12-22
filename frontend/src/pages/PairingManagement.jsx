@@ -8,6 +8,7 @@ import SongCountTab from "../components/admin/SongCountTab";
 import SongPoolTab from "../components/admin/SongPoolTab";
 import { getSongPoolOverview } from "../services/songPoolService";
 import PairingChangeLog from "../components/admin/PairingChangeLog";
+import PreferredStar from "../components/admin/PreferredStar";
 import DownloadExcelButton from "../components/admin/DownloadExcelButton";
 import { openSongSheets, reviewSheets } from "../utils/adminExports";
 import {
@@ -34,24 +35,6 @@ const PAIRING_COLUMNS = [
     { key: "source", header: "Pairing Mode (auto/manual)", width: 20 },
     { key: "note", header: "Note (reference only, ignored on import)", width: 26 }
 ];
-
-// ★ shown next to a song a singer starred as one of their 2
-// preferred songs. names: singer names (falsy entries skipped).
-function PreferredStar({ names }) {
-    const who = names.filter(Boolean);
-
-    if (who.length === 0) {
-        return null;
-    }
-
-    const label = `Preferred song of ${who.join(" and ")}`;
-
-    return (
-        <span className="pairing-preferred-star" title={label} aria-label={label}>
-            {"★".repeat(who.length)}
-        </span>
-    );
-}
 
 
 function PairingManagement() {
@@ -322,6 +305,8 @@ function PairingManagement() {
             song_title: pairing.song_title,
             male_singer_name: pairing.male_singer_name,
             female_singer_name: pairing.female_singer_name,
+            male_preferred: pairing.male_preferred,
+            female_preferred: pairing.female_preferred,
             decision: pairing.status,
             source: pairing.source || "manual",
             note: `Existing pairing (${pairing.status})`
@@ -332,6 +317,8 @@ function PairingManagement() {
             song_title: candidate.song_title,
             male_singer_name: candidate.male_singer_name,
             female_singer_name: candidate.female_singer_name,
+            male_preferred: candidate.male_preferred,
+            female_preferred: candidate.female_preferred,
             decision: "Pairing Pending",
             source: "auto",
             note: "Potential Match"
@@ -341,6 +328,7 @@ function PairingManagement() {
             event_name: openSong.event_name || "—",
             song_title: openSong.song_title,
             male_singer_name: openSong.singer_name,
+            male_preferred: openSong.preferred,
             female_singer_name: "",
             decision: "Pairing Pending",
             source: "manual",
@@ -877,14 +865,13 @@ function PairingManagement() {
                                                             </td>
                                                             <td>
                                                                 {candidate.song_title}
-                                                                <PreferredStar
-                                                                    names={[
-                                                                        candidate.male_preferred && group.male_singer_name,
-                                                                        candidate.female_preferred && candidate.female_singer_name
-                                                                    ]}
-                                                                />
+                                                                {/* Whose ★: this group's male singer (heading above) */}
+                                                                <PreferredStar show={candidate.male_preferred} name={group.male_singer_name} />
                                                             </td>
-                                                            <td>{candidate.female_singer_name}</td>
+                                                            <td>
+                                                                {candidate.female_singer_name}
+                                                                <PreferredStar show={candidate.female_preferred} name={candidate.female_singer_name} />
+                                                            </td>
                                                             <td>
                                                                 <span className="pairing-status-pill potential">
                                                                     Potential Match
@@ -1091,9 +1078,11 @@ function PairingManagement() {
                                                 <tr key={openSong.song_id}>
                                                     <td>
                                                         {openSong.song_title}
-                                                        <PreferredStar names={[openSong.preferred && openSong.singer_name]} />
                                                     </td>
-                                                    <td>{openSong.singer_name}</td>
+                                                    <td>
+                                                        {openSong.singer_name}
+                                                        <PreferredStar show={openSong.preferred} name={openSong.singer_name} />
+                                                    </td>
                                                     <td>
                                                         <select
                                                             value={openSongPartners[openSong.song_id] || ""}
@@ -1153,9 +1142,11 @@ function PairingManagement() {
                                             <tr key={openSong.song_id}>
                                                 <td>
                                                     {openSong.song_title}
-                                                    <PreferredStar names={[openSong.preferred && openSong.singer_name]} />
                                                 </td>
-                                                <td>{openSong.singer_name}</td>
+                                                <td>
+                                                    {openSong.singer_name}
+                                                    <PreferredStar show={openSong.preferred} name={openSong.singer_name} />
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -1301,8 +1292,8 @@ function PairingManagement() {
                                         {pairingReportRows.map((row, index) => (
                                             <tr key={`${row.event_name}:${row.male_singer_name}:${row.song_title}:${index}`}>
                                                 <td className="pairing-event-cell">{row.event_name}</td>
-                                                <td>{row.male_singer_name}</td>
-                                                <td>{row.female_singer_name || "—"}</td>
+                                                <td>{row.male_singer_name}<PreferredStar show={row.male_preferred} name={row.male_singer_name} /></td>
+                                                <td>{row.female_singer_name || "—"}<PreferredStar show={row.female_preferred} name={row.female_singer_name} /></td>
                                                 <td>{row.song_title}</td>
                                                 <td>
                                                     <span

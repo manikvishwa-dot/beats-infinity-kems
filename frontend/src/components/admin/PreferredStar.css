@@ -1,0 +1,9 @@
+/* doubled so a table or card's own "span" colour can't win */
+.preferred-star.preferred-star {
+    display: inline-block;
+    margin-left: 5px;
+    color: #ffc83d;
+    font-size: 15px;
+    line-height: 1;
+    cursor: help;
+}

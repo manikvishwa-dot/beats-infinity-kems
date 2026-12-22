@@ -1,6 +1,7 @@
 const { supabase } = require("../../config/supabase");
 const { getActiveEventId } = require("../../utils/activeEvent");
 const { songKey, findBestMatch, isBlocking } = require("../../utils/songMatch");
+const { loadPreferredCheck, loadDraftStars } = require("../../utils/preferredSongs");
 
 // ==========================================================
 // AVAILABLE SONGS FOR PAIRING (song pool)
@@ -911,9 +912,14 @@ const getPoolOverview = async (req, res) => {
             return res.status(200).json({ success: true, event: null });
         }
 
-        const state = await loadEventState(event.id);
+        const [state, isPreferred, draftStars] = await Promise.all([
+            loadEventState(event.id),
+            loadPreferredCheck([event.id]),
+            loadDraftStars(event.id)
+        ]);
         const { picksBySinger, pairings, songMap, singerMap } = state;
         const nameOf = id => singerMap.get(id)?.singer_name || "Unknown Singer";
+        const starredBy = (singerId, song, songId) => isPreferred(event.id, singerId, { ...song, song_id: songId });
         const pool = buildPool(state);
         const poolIds = new Set(pool.map(entry => entry.song_id));
 
@@ -954,6 +960,8 @@ const getPoolOverview = async (req, res) => {
                     title: song.title,
                     movie: song.movie || "",
                     singer_name: nameOf(ownerId),
+                    preferred: starredBy(ownerId, song, songId),
+                    partner_preferred: Boolean(partnerId) && starredBy(partnerId, song, pairing.song_id),
                     gender,
                     payment_status: picks.status,
                     status: pairing
@@ -982,6 +990,11 @@ const getPoolOverview = async (req, res) => {
                     title: song.title || "Unknown Song",
                     movie: song.movie || "",
                     requested_by: nameOf(requesterId),
+                    // Not paid yet = the ★ is still only in their draft
+                    requester_preferred: picksBySinger.has(requesterId)
+                        ? starredBy(requesterId, song, row.requester_song_id || row.song_id)
+                        : draftStars.has(String(row.id)),
+                    owner_preferred: starredBy(ownerId, song, row.source_song_id || row.song_id),
                     requester_gender: genderOf(singerMap.get(requesterId)),
                     requester_payment: picksBySinger.get(requesterId)?.status || "Not paid yet",
                     song_owner: nameOf(ownerId),

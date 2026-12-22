@@ -1,5 +1,5 @@
 const { supabase } = require("../config/supabase");
-const { findBestMatch, isBlocking } = require("./songMatch");
+const { findOwnPick } = require("./songMatch");
 
 // ==========================================================
 // WHICH OF A SINGER'S SONGS ARE PAIRED, AND WITH WHOM
@@ -32,16 +32,7 @@ const markPairedSongs = (rows, pairings, songById, nameById) => {
             const row = rowByKey.get(`${singerId}:${pairing.event_id}`);
             if (!row) return;
 
-            let pick = row.songs.find(song => String(song.song_id) === String(pairing.song_id));
-
-            if (!pick) {
-                const pairedSong = songById.get(pairing.song_id);
-                const best = pairedSong && findBestMatch(pairedSong, row.songs.filter(song => song.title));
-                // Same title but the movie typed differently still counts:
-                // it's this singer's own pairing and own pick
-                if (best && (isBlocking(best.level) || best.score === 1)) pick = best.candidate;
-            }
-
+            const pick = findOwnPick({ ...songById.get(pairing.song_id), song_id: pairing.song_id }, row.songs);
             const partner = nameById.get(partnerId) || "another singer";
 
             if (pick && !pick.paired_with.includes(partner)) pick.paired_with.push(partner);

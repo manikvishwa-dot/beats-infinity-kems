@@ -7,6 +7,7 @@ const {
     PAYMENT_TYPE_WALK_IN
 } = require("../../utils/paymentRules");
 const { applyWalletToPayment } = require("../../services/walletService");
+const { loadPreferredCheck } = require("../../utils/preferredSongs");
 const {
     loadSingerSongMap,
     normalizeTitle,
@@ -304,11 +305,17 @@ const getFinalList = async (req, res) => {
         const eventId = await resolveEventId(req.query.event_id);
         const event = await loadEvent(eventId);
 
-        const [{ rows, allSingers, eventSingerIds }, completedRefs, queue] = await Promise.all([
+        const [{ rows, allSingers, eventSingerIds }, completedRefs, queue, isPreferred] = await Promise.all([
             loadFinalList(eventId),
             loadCompletedRefs(eventId),
-            loadQueue(eventId)
+            loadQueue(eventId),
+            loadPreferredCheck([eventId])
         ]);
+
+        // Did this singer ★ the song? (only duets can be starred)
+        const starredBy = (row, singerId) =>
+            row.kind === "duet" &&
+            isPreferred(eventId, singerId, { song_id: row.song_id, title: row.song_title, movie: row.movie });
 
         // Queue order as 1, 2, 3 ... over rows still on the list and
         // not yet sung (stale entries are skipped, not shown)
@@ -328,6 +335,8 @@ const getFinalList = async (req, res) => {
                 female_singer_id: row.female_singer_id || "",
                 song_title: row.song_title,
                 movie: row.movie || "",
+                male_preferred: starredBy(row, row.male_singer_id),
+                female_preferred: starredBy(row, row.female_singer_id),
                 completed: Boolean(completedRefs?.has(row.ref)),
                 queue_position: queuePosition.get(row.ref) || null
             })),
