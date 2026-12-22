@@ -20,6 +20,7 @@
 
 .dash-header-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding-top: 6px;
 }

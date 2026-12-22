@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { getWallets } from "../../services/walletService";
+import DownloadExcelButton from "./DownloadExcelButton";
+import { walletSheets } from "../../utils/adminExports";
 
 import "./Wallet.css";
 
@@ -76,6 +78,12 @@ const WalletsPanel = ({ refreshKey }) => {
                 <p className="wallets-empty">
                     No wallet activity yet. Refunds you give to Dropped out / No-show singers appear here.
                 </p>
+            )}
+
+            {wallets.length > 0 && (
+                <div style={{ padding: "10px 14px" }}>
+                    <DownloadExcelButton getSheets={() => walletSheets(wallets)} filename="singer-wallets" />
+                </div>
             )}
 
             {wallets.length > 0 && (

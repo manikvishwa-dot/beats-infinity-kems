@@ -14,25 +14,30 @@
 // public visitor downloads.
 // ==========================================================
 
-// columns: [{ key, header, width? }]
-const exportToExcel = async (columns, rows, filename) => {
+// sheets: [{ name, columns: [{ key, header, width? }], rows }]
+const exportSheetsToExcel = async (sheets, filename) => {
 
     const { default: ExcelJS } = await import("exceljs");
     const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet("Sheet1");
 
-    sheet.columns = columns.map(column => ({
-        header: column.header,
-        key: column.key,
-        width: column.width || 22
-    }));
+    sheets.forEach(({ name, columns, rows }) => {
 
-    sheet.getRow(1).eachCell(cell => {
-        cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1DB954" } };
+        const sheet = workbook.addWorksheet(name);
+
+        sheet.columns = columns.map(column => ({
+            header: column.header,
+            key: column.key,
+            width: column.width || 22
+        }));
+
+        sheet.getRow(1).eachCell(cell => {
+            cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1DB954" } };
+        });
+
+        (rows || []).forEach(row => sheet.addRow(row));
+
     });
-
-    (rows || []).forEach(row => sheet.addRow(row));
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
@@ -52,6 +57,10 @@ const exportToExcel = async (columns, rows, filename) => {
     URL.revokeObjectURL(url);
 
 };
+
+// One sheet. columns: [{ key, header, width? }]
+const exportToExcel = (columns, rows, filename) =>
+    exportSheetsToExcel([{ name: "Sheet1", columns, rows }], filename);
 
 // columns: [{ key, header }] - matched against the sheet's
 // header row (case-insensitive, trimmed) so column order in
@@ -151,4 +160,4 @@ const parseExcelFile = async (file, columns) => {
 
 };
 
-export { exportToExcel, parseExcelFile };
+export { exportToExcel, exportSheetsToExcel, parseExcelFile };

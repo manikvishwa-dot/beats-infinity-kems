@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { registrationSheets } from "../utils/adminExports";
 import EventSelector from "../components/admin/EventSelector";
 import PastDuesAlert from "../components/admin/PastDuesAlert";
 import FreeEntryMenu from "../components/admin/FreeEntryMenu";
@@ -511,6 +513,11 @@ function AdminRegistrations() {
                         events={events}
                         selectedIds={selectedEventIds}
                         onChange={setSelectedEventIds}
+                    />
+                    <DownloadExcelButton
+                        getSheets={() => registrationSheets([...maleSingers, ...femaleSingers, ...otherSingers])}
+                        filename="registrations"
+                        disabled={loading || singers.length === 0}
                     />
                 </div>
 

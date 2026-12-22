@@ -15,6 +15,12 @@
     margin: 6px 0 16px;
 }
 
+.brainq-tools-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .brainq-filters {
     display: inline-flex;
     padding: 3px;

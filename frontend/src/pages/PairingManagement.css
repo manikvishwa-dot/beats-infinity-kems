@@ -521,3 +521,9 @@
     letter-spacing: 1px;
     cursor: help;
 }
+
+.pairing-download-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { journeySheets } from "../utils/adminExports";
 import {
     getAllJourneyEvents,
     createJourneyEvent,
@@ -270,6 +272,14 @@ function JourneyManagement() {
                     </div>
 
                 </form>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "12px" }}>
+                    <DownloadExcelButton
+                        getSheets={() => journeySheets(events, displayLimit)}
+                        filename="musical-journey"
+                        disabled={loading || events.length === 0}
+                    />
+                </div>
 
                 <div className="journey-mgmt-list">
 

@@ -9,6 +9,8 @@ import {
 } from "react-icons/fa";
 
 import Navbar from "../common/Navbar/Navbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { eventSheets } from "../utils/adminExports";
 import { getSession } from "../services/adminService";
 import {
     getActiveEvent,
@@ -466,6 +468,11 @@ function Events() {
                         <button type="button" className="admin-btn admin-btn-outline" onClick={openCreateForm}>
                             + Create New Event
                         </button>
+                        <DownloadExcelButton
+                            getSheets={() => eventSheets([activeEvent, ...otherEvents].filter(Boolean))}
+                            filename="events"
+                            disabled={loading || (!activeEvent && otherEvents.length === 0)}
+                        />
                     </div>
                 )}
 

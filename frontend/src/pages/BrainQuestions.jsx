@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { fileSlug, brainSheets } from "../utils/adminExports";
 import { getBrainQuestions, updateBrainQuestion } from "../services/brainService";
 
 import "../styles/adminTheme.css";
@@ -121,9 +123,16 @@ function BrainQuestions() {
                             </button>
                         ))}
                     </div>
-                    <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={refresh} disabled={loading}>
-                        {loading ? "Loading…" : "↻ Refresh"}
-                    </button>
+                    <div className="brainq-tools-actions">
+                        <DownloadExcelButton
+                            getSheets={() => brainSheets(questions)}
+                            filename={`mr-brain-questions-${fileSlug(filter, "all")}`}
+                            disabled={loading || questions.length === 0}
+                        />
+                        <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={refresh} disabled={loading}>
+                            {loading ? "Loading…" : "↻ Refresh"}
+                        </button>
+                    </div>
                 </div>
 
                 {!ready && (

@@ -17,6 +17,8 @@ import {
 } from "recharts";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { dashboardSheets } from "../utils/adminExports";
 import BirthdayCard from "../components/admin/BirthdayCard";
 import { getSession } from "../services/adminService";
 import { getDashboardOverview, getEventAnalytics } from "../services/adminDashboardService";
@@ -420,6 +422,15 @@ function AdminDashboard() {
                         </p>
                     </div>
                     <div className="dash-header-actions">
+                        <DownloadExcelButton
+                            getSheets={() => dashboardSheets({
+                                members: overview.members,
+                                events,
+                                money: isSuperAdmin && money ? moneyRows : null
+                            })}
+                            filename="dashboard"
+                            disabled={loading || !overview}
+                        />
                         <Link to="/admin/registrations" className="admin-btn admin-btn-ghost admin-btn-sm">📝 Registrations</Link>
                         <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={load} disabled={loading}>
                             {loading ? "Loading…" : "↻ Refresh"}

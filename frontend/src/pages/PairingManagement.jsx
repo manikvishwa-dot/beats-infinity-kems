@@ -8,6 +8,8 @@ import SongCountTab from "../components/admin/SongCountTab";
 import SongPoolTab from "../components/admin/SongPoolTab";
 import { getSongPoolOverview } from "../services/songPoolService";
 import PairingChangeLog from "../components/admin/PairingChangeLog";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { openSongSheets, reviewSheets } from "../utils/adminExports";
 import {
     getPairingSuggestions,
     getSingersOverview,
@@ -779,6 +781,14 @@ function PairingManagement() {
                 ) : (
                     <>
                     {activeTab === "review" && (<>
+                    <div className="pairing-download-row">
+                        <DownloadExcelButton
+                            getSheets={() => reviewSheets(suggestions)}
+                            filename="pairing-to-review"
+                            disabled={suggestions.potential_matches.length + suggestions.solo_songs.length === 0}
+                        />
+                    </div>
+
                     {/* ==================================================
                         POTENTIAL MATCHES
                     ================================================== */}
@@ -1011,6 +1021,14 @@ function PairingManagement() {
                     </>)}
 
                     {activeTab === "open" && (<>
+                    <div className="pairing-download-row">
+                        <DownloadExcelButton
+                            getSheets={() => openSongSheets(openSongsMale, openSongsFemale)}
+                            filename="open-songs"
+                            disabled={openSongsMale.length + openSongsFemale.length === 0}
+                        />
+                    </div>
+
                     {/* ==================================================
                         OPEN SONGS
                         -----------------------------------------------

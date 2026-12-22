@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { fileSlug, feedbackSheets } from "../utils/adminExports";
 import { getFeedbackInbox, updateFeedback } from "../services/feedbackService";
 
 import "../styles/adminTheme.css";
@@ -133,9 +135,16 @@ function AdminFeedback() {
                             </button>
                         ))}
                     </div>
-                    <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={refresh} disabled={loading}>
-                        {loading ? "Loading…" : "↻ Refresh"}
-                    </button>
+                    <div className="brainq-tools-actions">
+                        <DownloadExcelButton
+                            getSheets={() => feedbackSheets(notes)}
+                            filename={`singer-feedback-${fileSlug(filter, "all")}`}
+                            disabled={loading || notes.length === 0}
+                        />
+                        <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" onClick={refresh} disabled={loading}>
+                            {loading ? "Loading…" : "↻ Refresh"}
+                        </button>
+                    </div>
                 </div>
 
                 {!ready && (

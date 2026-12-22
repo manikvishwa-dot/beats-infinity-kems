@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { songPickSheets } from "../utils/adminExports";
 import EventSelector from "../components/admin/EventSelector";
 import EventSongList from "../components/admin/EventSongList";
 import {
@@ -650,7 +652,14 @@ function SongManagement() {
 
                 <EventSongList eventIds={selectedEventIds} />
 
-                <h3 className="song-picks-heading">🎤 Songs picked by singers</h3>
+                <div className="song-picks-head">
+                    <h3 className="song-picks-heading">🎤 Songs picked by singers</h3>
+                    <DownloadExcelButton
+                        getSheets={() => songPickSheets(selectedSongRows)}
+                        filename="songs-picked-by-singers"
+                        disabled={loadingSelected || selectedSongRows.length === 0}
+                    />
+                </div>
 
                 {selectedError && (
                     <div className="empty-table" style={{ color: "#ff6b6b", marginBottom: "20px" }}>

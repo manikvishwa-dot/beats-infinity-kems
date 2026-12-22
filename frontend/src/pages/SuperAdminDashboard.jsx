@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { fileSlug, financeSheets } from "../utils/adminExports";
 import PasswordToggleInput from "../components/common/PasswordToggleInput";
 import PaymentQrSettings from "../components/admin/PaymentQrSettings";
 import { getEvents, getFinanceSummary, createExpense, deleteExpense } from "../services/eventService";
@@ -321,6 +323,11 @@ function SuperAdminDashboard() {
                             </option>
                         ))}
                     </select>
+                    <DownloadExcelButton
+                        getSheets={() => financeSheets(selectedEvent.name, summary)}
+                        filename={`finance-${fileSlug(selectedEvent?.name)}`}
+                        disabled={loading || Boolean(error) || !selectedEvent || !summary}
+                    />
                 </div>
 
                 {loading ? (

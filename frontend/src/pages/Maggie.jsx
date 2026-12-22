@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import AdminTopbar from "../components/admin/AdminTopbar";
+import DownloadExcelButton from "../components/admin/DownloadExcelButton";
+import { fileSlug, maggieSheets } from "../utils/adminExports";
 import PasswordToggleInput from "../components/common/PasswordToggleInput";
 import { getMaggieAudit, getMaggieAuditAllEvents } from "../services/adminDashboardService";
 import { getSession, changeAdminPassword, logout } from "../services/adminService";
@@ -286,9 +288,16 @@ function Maggie() {
                         </p>
                     </div>
 
-                    <button type="button" className="admin-btn admin-btn-primary" onClick={runAudit} disabled={loading}>
-                        {loading ? "Running…" : "🔄 Run Audit"}
-                    </button>
+                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                        <DownloadExcelButton
+                            getSheets={() => maggieSheets(singleResult ? [singleResult] : allResults.events || [])}
+                            filename={`maggie-audit-${singleResult ? fileSlug(singleResult.event?.name) : "all-events"}`}
+                            disabled={loading || Boolean(error) || (!singleResult && !allResults)}
+                        />
+                        <button type="button" className="admin-btn admin-btn-primary" onClick={runAudit} disabled={loading}>
+                            {loading ? "Running…" : "🔄 Run Audit"}
+                        </button>
+                    </div>
                 </div>
 
                 <div className="maggie-controls">

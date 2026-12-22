@@ -34,3 +34,24 @@
 .songpool .songcount-tools .songcount-search {
     margin-left: auto;
 }
+
+/* ---------- sortable column headings ---------- */
+
+.songpool-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.songpool-sort span { font-size: 10px; opacity: 0.45; }
+.songpool-sort:hover, .songpool-sort.active { color: #39EF79; }
+.songpool-sort.active span { opacity: 1; }
