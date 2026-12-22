@@ -423,8 +423,13 @@ function AdminRegistrations() {
                                             return (
                                                 <td
                                                     key={index}
-                                                    className={song ? "song-cell-editable" : ""}
-                                                    title={song ? "Click to edit" : ""}
+                                                    className={[
+                                                        song && "song-cell-editable",
+                                                        song?.paired_with?.length > 0 && "song-cell-paired"
+                                                    ].filter(Boolean).join(" ")}
+                                                    title={song?.paired_with?.length > 0
+                                                        ? `Paired with ${song.paired_with.join(" and ")}`
+                                                        : song ? "Click to edit" : ""}
                                                     onClick={() =>
                                                         song && handleCellClick(song.song_id, song.title)
                                                     }
@@ -532,6 +537,11 @@ function AdminRegistrations() {
                     </div>
                 ) : (
                     <>
+                        <p className="paired-legend">
+                            <span aria-hidden="true" />
+                            Approved pairing - hover over the song to see the partner
+                        </p>
+
                         {renderTable("Male Singer", maleSingers)}
                         {renderTable("Female Singer", femaleSingers)}
                         {renderTable("Other", otherSingers)}

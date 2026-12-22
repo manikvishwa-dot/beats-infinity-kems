@@ -1,4 +1,5 @@
 const { supabase } = require("../../config/supabase");
+const { addPairedPartners } = require("../../utils/pairedSongs");
 
 // ==========================================================
 // BEATS INFINITY - ADMIN DASHBOARD CONTROLLER
@@ -364,6 +365,10 @@ const getSingersOverview = async (req, res) => {
                                             songMap.get(songId)?.title ||
                                             null,
 
+                                        movie:
+                                            songMap.get(songId)?.movie ||
+                                            null,
+
                                         // starred by the singer as a top pick
                                         preferred:
                                             Array.isArray(payment.preferred_song_ids) &&
@@ -426,6 +431,25 @@ const getSingersOverview = async (req, res) => {
                             b.event_name
                         )
                 );
+
+
+        // Songs already in an approved pairing (Registrations page
+        // highlights them). Only extra detail - if it can't be
+        // loaded, the overview is still returned without it.
+
+        try {
+
+            await addPairedPartners(rows, resultEventIds);
+
+        }
+        catch (pairedError) {
+
+            console.error(
+                "ADMIN OVERVIEW - PAIRED SONGS:",
+                pairedError
+            );
+
+        }
 
 
         return res.status(200).json({
