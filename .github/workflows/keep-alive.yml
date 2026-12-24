@@ -1,25 +1,54 @@
-# Keeps the free Supabase project from being paused for inactivity:
-# /health on the backend (a Supabase Edge Function) reads the database.
+# Hourly check that the website, the backend and login all answer.
+# GitHub emails the repository owner when a run fails.
 #
-# GitHub may delay scheduled runs by several minutes under load, and
-# pauses schedules after 60 days without repo activity.
+# /health also reads the database, which keeps the free Supabase
+# project from being paused for inactivity.
+#
+# GitHub often starts scheduled runs late or skips some, and pauses
+# schedules after 60 days without repo activity. cron-job.org is the
+# more punctual check (every 10 minutes).
 
 name: Keep-Alive
 
 on:
     schedule:
-        - cron: "17 */6 * * *"
+        - cron: "17 * * * *"
     workflow_dispatch:
+
+env:
+    BACKEND: https://uozlwalrvfjczotvgvqo.supabase.co/functions/v1/backend
 
 jobs:
     ping:
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
-            - name: Ping backend /health
+            - name: Backend and database
               run: |
-                  # Retry so one brief hiccup doesn't count as a failure.
-                  curl --fail --silent --show-error \
-                       --max-time 90 \
-                       --retry 5 --retry-delay 15 --retry-all-errors \
-                       https://uozlwalrvfjczotvgvqo.supabase.co/functions/v1/backend/health
+                  curl --fail --silent --show-error --max-time 30 \
+                       --retry 3 --retry-delay 10 --retry-all-errors \
+                       "$BACKEND/health"
+
+            - name: Website
+              if: always()
+              run: |
+                  curl --fail --silent --show-error --max-time 30 \
+                       --retry 3 --retry-delay 10 --retry-all-errors \
+                       --output /dev/null https://beatsinfinity.online/
+
+            - name: Login
+              if: always()
+              run: |
+                  # A number nobody has registered: a working login
+                  # answers 404 "not found". Nothing is saved.
+                  for try in 1 2 3; do
+                      code=$(curl --silent --max-time 30 --output /dev/null \
+                          --write-out '%{http_code}' \
+                          --header 'Content-Type: application/json' \
+                          --data '{"mobile":"9000000001","pin":"0000"}' \
+                          "$BACKEND/api/v1/singers/login" || true)
+                      echo "Login answered $code"
+                      [ "$code" = "404" ] && exit 0
+                      sleep 10
+                  done
+                  exit 1
