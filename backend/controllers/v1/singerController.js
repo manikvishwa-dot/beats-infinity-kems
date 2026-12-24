@@ -1,3 +1,4 @@
+const { countTries, addTry, removeState } = require("../../utils/sharedState");
 const { isBirthdayToday } = require("../../utils/birthday");
 const { supabase } = require("../../config/supabase");
 const bcrypt = require("bcryptjs");
@@ -106,14 +107,7 @@ const isValidPin = (pin) => {
 const PLACEHOLDER_DOB = "2000-01-01";
 const MAX_DOB_TRIES = 5;
 const DOB_WINDOW_MS = 60 * 60 * 1000;
-const wrongDobTries = new Map(); // mobile -> [timestamps]
-
-const recentWrongDobTries = (mobile) => {
-    const since = Date.now() - DOB_WINDOW_MS;
-    const tries = (wrongDobTries.get(mobile) || []).filter((t) => t > since);
-    wrongDobTries.set(mobile, tries);
-    return tries;
-};
+const DOB_SCOPE = "wrong-dob"; // key: mobile number
 
 const normalizeDob = (value) => {
     const text = String(value || "").trim().slice(0, 10);
@@ -483,7 +477,7 @@ const sendOTP = async (req, res) => {
 
             // ---------------- DATE OF BIRTH ----------------
 
-            if (recentWrongDobTries(mobile).length >= MAX_DOB_TRIES) {
+            if (await countTries(DOB_SCOPE, mobile) >= MAX_DOB_TRIES) {
 
                 return res.status(429).json({
                     success: false,
@@ -513,11 +507,9 @@ const sendOTP = async (req, res) => {
 
             if (hasRealDob && enteredDob !== savedDob) {
 
-                const tries = recentWrongDobTries(mobile);
-                tries.push(Date.now());
-                wrongDobTries.set(mobile, tries);
+                const tries = await addTry(DOB_SCOPE, mobile, DOB_WINDOW_MS);
 
-                const left = MAX_DOB_TRIES - tries.length;
+                const left = MAX_DOB_TRIES - tries;
 
                 return res.status(403).json({
                     success: false,
@@ -529,7 +521,7 @@ const sendOTP = async (req, res) => {
 
             }
 
-            wrongDobTries.delete(mobile);
+            await removeState(DOB_SCOPE, mobile);
 
         }
 
@@ -2238,7 +2230,7 @@ const confirmDob = async (req, res) => {
             });
         }
 
-        if (recentWrongDobTries(singer.mobile_number).length >= MAX_DOB_TRIES) {
+        if (await countTries(DOB_SCOPE, singer.mobile_number) >= MAX_DOB_TRIES) {
             return res.status(429).json({
                 success: false,
                 message: "Too many wrong PINs. Please try again in an hour."
@@ -2251,9 +2243,7 @@ const confirmDob = async (req, res) => {
 
         if (!pinOk) {
 
-            const tries = recentWrongDobTries(singer.mobile_number);
-            tries.push(Date.now());
-            wrongDobTries.set(singer.mobile_number, tries);
+            await addTry(DOB_SCOPE, singer.mobile_number, DOB_WINDOW_MS);
 
             return res.status(403).json({
                 success: false,

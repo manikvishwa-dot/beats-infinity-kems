@@ -57,3 +57,8 @@ docs/*.tmp
 # Generated output from the data integrity audit script - a fresh
 # copy every run, not something to version.
 backend/scripts/last-audit-result.json
+
+# Supabase CLI files, and the built Edge Function (npm run build:edge)
+supabase/.temp/
+supabase/.branches/
+supabase/functions/backend/index.js

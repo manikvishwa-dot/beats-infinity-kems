@@ -1,0 +1,8 @@
+# The backend as a Supabase Edge Function.
+# Build and deploy: see docs/supabase-backend.md
+
+[functions.backend]
+# The app has its own logins (PIN, passkey, admin sessions) and is
+# called without a Supabase token, like it was on Render.
+verify_jwt = false
+entrypoint = "./functions/backend/index.js"

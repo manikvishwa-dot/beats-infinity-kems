@@ -1,4 +1,5 @@
 const cloudinary = require("cloudinary").v2;
+const { putState, listState, removeState } = require("../../utils/sharedState");
 
 const { supabase } = require("../../config/supabase");
 const { getActiveEventId } = require("../../utils/activeEvent");
@@ -480,31 +481,31 @@ const cleanupSoon = () => {
 
 const presenceWrites = new Map();
 
-// room -> Map(member key -> { name, until })
+// "is typing" - only cosmetic, so a problem here never stops the chat
 const TYPING_MS = 7000;
-const typingNow = new Map();
+const TYPING_SCOPE = "chat-typing"; // key: room, item: member key
 
-const setTyping = (room, actor, on) => {
-    if (!typingNow.has(room)) {
-        if (!on) return;
-        typingNow.set(room, new Map());
+const setTyping = async (room, actor, on) => {
+    try {
+        if (on) await putState(TYPING_SCOPE, room, actor.key, actor.name, TYPING_MS);
+        else await removeState(TYPING_SCOPE, room, actor.key);
     }
-    const people = typingNow.get(room);
-    if (on) people.set(actor.key, { name: actor.name, until: Date.now() + TYPING_MS });
-    else people.delete(actor.key);
-    if (people.size === 0) typingNow.delete(room);
+    catch (error) {
+        console.error("CHAT TYPING:", error.message);
+    }
 };
 
-const typingIn = (room, actor) => {
-    const people = typingNow.get(room);
-    if (!people) return [];
-    const names = [];
-    for (const [key, item] of people) {
-        if (item.until < Date.now()) people.delete(key);
-        else if (key !== actor.key) names.push(item.name);
+const typingIn = async (room, actor) => {
+    try {
+        return (await listState(TYPING_SCOPE, room))
+            .filter(row => row.item !== actor.key)
+            .map(row => row.value)
+            .slice(0, 3);
     }
-    if (people.size === 0) typingNow.delete(room);
-    return names.slice(0, 3);
+    catch (error) {
+        console.error("CHAT TYPING:", error.message);
+        return [];
+    }
 };
 
 const trimMap = (map, maxAgeMs) => {
@@ -916,11 +917,11 @@ const getMessages = async (req, res) => {
 
         await notePresence(actor, room.key);
 
-        // "is typing…" - kept in memory only, never in the database
-        if (req.query.typing === "1") setTyping(room.key, actor, true);
-        else if (req.query.typing === "0") setTyping(room.key, actor, false);
+        // "is typing…" - forgotten after a few seconds
+        if (req.query.typing === "1") await setTyping(room.key, actor, true);
+        else if (req.query.typing === "0") await setTyping(room.key, actor, false);
 
-        const [online, mute] = await Promise.all([
+        const [online, mute, typing] = await Promise.all([
             supabase
                 .from("chat_presence")
                 .select("member_key,name,gender,is_admin,last_seen")
@@ -936,7 +937,8 @@ const getMessages = async (req, res) => {
                     .eq("room", room.key)
                     .eq("singer_id", actor.id)
                     .gt("until", new Date().toISOString())
-                    .maybeSingle()
+                    .maybeSingle(),
+            typingIn(room.key, actor)
         ]);
 
         if (online.error) throw online.error;
@@ -987,7 +989,7 @@ const getMessages = async (req, res) => {
                     : undefined
             })),
             muted_until: mute?.data?.until || null,
-            typing: typingIn(room.key, actor),
+            typing,
             // Private chats: the other person has read up to this message
             other_read_id: room.kind === "dm"
                 ? Number(room.thread.member_a === actor.key ? room.thread.last_read_b : room.thread.last_read_a) || 0
@@ -1145,7 +1147,7 @@ const postMessage = async (req, res) => {
         }
 
         lastSent.set(actor.key, Date.now());
-        setTyping(room.key, actor, false);
+        await setTyping(room.key, actor, false);
         trimMap(lastSent, 60 * 1000);
 
         if (kind === "image") {

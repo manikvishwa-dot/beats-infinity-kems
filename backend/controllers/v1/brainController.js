@@ -1,3 +1,4 @@
+const { countTries, addTry } = require("../../utils/sharedState");
 const { supabase } = require("../../config/supabase");
 
 // ==========================================================
@@ -34,24 +35,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // at most 5 questions per 10 minutes from one address.
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 5;
-const recentByIp = new Map();
+const IP_SCOPE = "brain-questions"; // key: address
 
-const tooMany = ip => {
-    const now = Date.now();
-    const recent = (recentByIp.get(ip) || []).filter(time => now - time < WINDOW_MS);
-    if (recent.length >= MAX_PER_WINDOW) {
-        recentByIp.set(ip, recent);
-        return true;
-    }
-    recent.push(now);
-    recentByIp.set(ip, recent);
-    // Keep the map small
-    if (recentByIp.size > 5000) {
-        for (const [key, times] of recentByIp) {
-            if (!times.some(time => now - time < WINDOW_MS)) recentByIp.delete(key);
-        }
-    }
-    return false;
+const tooMany = async ip => {
+    if (await countTries(IP_SCOPE, ip) >= MAX_PER_WINDOW) return true;
+    return (await addTry(IP_SCOPE, ip, WINDOW_MS)) > MAX_PER_WINDOW;
 };
 
 const sendError = (res, error, label, fallback) => {
@@ -84,10 +72,10 @@ const askTeam = async (req, res) => {
         if (!name) throw httpError(400, "Please tell us your name.");
         if (!/^[6-9]\d{9}$/.test(mobile)) throw httpError(400, "Please enter a valid 10-digit mobile number.");
 
-        // Render sits behind a proxy: the caller is the first forwarded address
+        // The host sits behind a proxy: the caller is the first forwarded address
         const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.ip || "unknown";
 
-        if (tooMany(ip)) {
+        if (await tooMany(ip)) {
             throw httpError(429, "You've sent a few questions already - the team will reply on WhatsApp soon.");
         }
 

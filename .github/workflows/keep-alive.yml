@@ -1,8 +1,5 @@
-# Backup keep-alive for the Render backend (and, through /health,
-# Supabase). The primary pinger is cron-job.org every 10 minutes, but
-# cron-job.org auto-disables a job after repeated failures - which
-# Render free-tier cold starts can cause. This workflow can't be
-# disabled that way, so the backend never stays asleep for long.
+# Keeps the free Supabase project from being paused for inactivity:
+# /health on the backend (a Supabase Edge Function) reads the database.
 #
 # GitHub may delay scheduled runs by several minutes under load, and
 # pauses schedules after 60 days without repo activity.
@@ -11,7 +8,7 @@ name: Keep-Alive
 
 on:
     schedule:
-        - cron: "*/14 * * * *"
+        - cron: "17 */6 * * *"
     workflow_dispatch:
 
 jobs:
@@ -21,9 +18,8 @@ jobs:
         steps:
             - name: Ping backend /health
               run: |
-                  # Retry so a cold start (Render briefly answering
-                  # 502/503 while waking up) doesn't count as a failure.
+                  # Retry so one brief hiccup doesn't count as a failure.
                   curl --fail --silent --show-error \
                        --max-time 90 \
                        --retry 5 --retry-delay 15 --retry-all-errors \
-                       https://beats-infinity-backend.onrender.com/health
+                       https://uozlwalrvfjczotvgvqo.supabase.co/functions/v1/backend/health

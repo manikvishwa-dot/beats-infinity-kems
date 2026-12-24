@@ -1,4 +1,5 @@
 const { supabase } = require("../../config/supabase");
+const { putState, takeState } = require("../../utils/sharedState");
 const bcrypt = require("bcryptjs");
 const {
     generateRegistrationOptions,
@@ -54,13 +55,13 @@ const ALLOWED_ORIGINS = (
 const RP_NAME =
     process.env.WEBAUTHN_RP_NAME || "Beats Infinity";
 
-// Challenges live for 5 minutes. In memory is enough: the
-// backend runs as a single instance and the options -> verify
-// round trip takes seconds.
+// Challenges live for 5 minutes and work once. Kept in shared
+// state, because options and verify can reach different copies
+// of the backend.
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
-const registrationChallenges = new Map(); // singerId -> { challenge, expiresAt }
-const loginChallenges = new Map();        // challenge -> expiresAt
+const REGISTER_SCOPE = "passkey-register"; // key: singer id, value: challenge
+const LOGIN_SCOPE = "passkey-login";       // key: challenge
 
 
 // ==========================================================
@@ -69,20 +70,6 @@ const loginChallenges = new Map();        // challenge -> expiresAt
 
 const normalizeMobile = (mobile) =>
     String(mobile || "").replace(/\D/g, "").slice(-10);
-
-const pruneExpired = () => {
-
-    const now = Date.now();
-
-    for (const [key, value] of registrationChallenges) {
-        if (value.expiresAt < now) registrationChallenges.delete(key);
-    }
-
-    for (const [key, expiresAt] of loginChallenges) {
-        if (expiresAt < now) loginChallenges.delete(key);
-    }
-
-};
 
 // Origin must be one of ALLOWED_ORIGINS. The RP ID is that
 // origin's hostname without "www.", so a passkey created on
@@ -182,12 +169,7 @@ const getRegistrationOptions = async (req, res) => {
             }
         });
 
-        pruneExpired();
-
-        registrationChallenges.set(singer.id, {
-            challenge: options.challenge,
-            expiresAt: Date.now() + CHALLENGE_TTL_MS
-        });
+        await putState(REGISTER_SCOPE, singer.id, "", options.challenge, CHALLENGE_TTL_MS);
 
         return res.status(200).json({ success: true, options });
 
@@ -230,16 +212,15 @@ const verifyRegistration = async (req, res) => {
             return fail(res, 404, "Singer not found.");
         }
 
-        const pending = registrationChallenges.get(singer.id);
-        registrationChallenges.delete(singer.id);
+        const challenge = await takeState(REGISTER_SCOPE, singer.id);
 
-        if (!pending || pending.expiresAt < Date.now()) {
+        if (!challenge) {
             return fail(res, 400, "Setup timed out. Please try again.");
         }
 
         const verification = await verifyRegistrationResponse({
             response: req.body.response,
-            expectedChallenge: pending.challenge,
+            expectedChallenge: challenge,
             expectedOrigin: rp.origin,
             expectedRPID: rp.rpID,
             requireUserVerification: true
@@ -306,12 +287,7 @@ const getLoginOptions = async (req, res) => {
             userVerification: "required"
         });
 
-        pruneExpired();
-
-        loginChallenges.set(
-            options.challenge,
-            Date.now() + CHALLENGE_TTL_MS
-        );
+        await putState(LOGIN_SCOPE, options.challenge, "", true, CHALLENGE_TTL_MS);
 
         return res.status(200).json({ success: true, options });
 
@@ -365,14 +341,8 @@ const verifyLogin = async (req, res) => {
 
         const verification = await verifyAuthenticationResponse({
             response,
-            expectedChallenge: (challenge) => {
-
-                const expiresAt = loginChallenges.get(challenge);
-                loginChallenges.delete(challenge);
-
-                return Boolean(expiresAt && expiresAt >= Date.now());
-
-            },
+            expectedChallenge: async (challenge) =>
+                Boolean(await takeState(LOGIN_SCOPE, challenge)),
             expectedOrigin: rp.origin,
             expectedRPID: rp.rpID,
             requireUserVerification: true,
